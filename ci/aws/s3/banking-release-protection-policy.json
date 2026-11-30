@@ -1,0 +1,48 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "DenyInsecureReleaseTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:*",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*"
+            ],
+            "Condition": {
+                "Bool": {
+                    "aws:SecureTransport": "false"
+                }
+            }
+        },
+        {
+            "Sid": "RequireWriteOnceReleaseObjects",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*"
+            ],
+            "Condition": {
+                "StringNotEquals": {
+                    "s3:if-none-match": "*"
+                }
+            }
+        },
+        {
+            "Sid": "DenyReleaseObjectDeletion",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": [
+                "s3:DeleteObject",
+                "s3:DeleteObjectVersion"
+            ],
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*"
+            ]
+        }
+    ]
+}
