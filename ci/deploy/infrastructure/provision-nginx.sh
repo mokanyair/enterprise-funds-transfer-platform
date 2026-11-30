@@ -47,6 +47,9 @@ install -d -o root -g root -m 0755 \
     /var/www/novabank \
     /var/www/novabank/releases
 
+# Public, non-secret frontend runtime configuration.
+install -d -o root -g root -m 0755 /etc/novabank
+
 echo "PHASE 4: Configure dedicated NGINX service"
 
 CONFIG=/etc/nginx/nginx.conf
@@ -135,6 +138,28 @@ http {
             add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
             try_files $uri =404;
+        }
+
+        location = /runtime-config.json {
+            if (-f /var/www/novabank/maintenance) {
+                return 503;
+            }
+
+            if (!-f /etc/novabank/runtime-config.json) {
+                return 503;
+            }
+
+            alias /etc/novabank/runtime-config.json;
+
+            types {}
+            default_type application/json;
+
+            expires off;
+
+            add_header Cache-Control "no-store, max-age=0" always;
+            add_header X-Content-Type-Options "nosniff" always;
+            add_header X-Frame-Options "DENY" always;
+            add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         }
 
         location = /mockServiceWorker.js {
