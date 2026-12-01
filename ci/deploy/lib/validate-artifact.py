@@ -303,6 +303,92 @@ def validate_release_evidence(release_dir, manifest):
             fail(f"Provenance size mismatch: {filename}")
 
 
+def validate_quality_evidence(release_dir, manifest):
+
+    filename = "quality-evidence.json"
+
+    metadata = validate_metadata(
+        manifest.get("quality_evidence"), filename
+    )
+
+    path = release_dir / filename
+
+    if path.is_symlink() or not path.is_file():
+        fail("Missing quality evidence")
+
+    if not 0 < path.stat().st_size <= 2 * 1024 * 1024:
+        fail("Invalid quality evidence size")
+
+    if path.stat().st_size != metadata["size_bytes"]:
+        fail("Quality evidence size mismatch")
+
+    if sha256(path) != validate_checksum(metadata.get("sha256")):
+        fail("Quality evidence checksum mismatch")
+
+    quality = read_json_file(path)
+
+    required_gates = {
+        "security_scanning",
+        "environment_configuration",
+        "backend_build_and_tests",
+        "frontend_validation_and_build",
+        "npm_security_audit",
+        "sca_execution",
+        "backend_sonar_quality_gate",
+        "frontend_sonar_quality_gate",
+        "deployment_regression",
+        "certification_regression",
+        "neutral_frontend_validation"
+    }
+
+    if not isinstance(quality, dict):
+        fail("Invalid quality evidence")
+
+    if type(quality.get("schema_version")) is not int:
+        fail("Invalid quality evidence schema")
+
+    if quality["schema_version"] != 1:
+        fail("Unsupported quality evidence schema")
+
+    if quality.get("application") != "banking-app":
+        fail("Quality application mismatch")
+
+    if quality.get("git_commit") != manifest["commit"]:
+        fail("Quality commit mismatch")
+
+    if type(quality.get("build_number")) is not int:
+        fail("Invalid quality build number")
+
+    if str(quality["build_number"]) != str(manifest["build_number"]):
+        fail("Quality build mismatch")
+
+    if manifest["originating_job"] != "banking-app-test-deploy":
+        fail("Unauthorized originating job")
+
+    if quality.get("originating_job") != manifest["originating_job"]:
+        fail("Quality job mismatch")
+
+    for component in ("backend", "frontend"):
+        if quality.get(component + "_sha256") != (
+            manifest["artifacts"][component]["sha256"]
+        ):
+            fail("Quality artifact checksum mismatch")
+
+    gates = quality.get("gates")
+
+    if not isinstance(gates, dict) or set(gates) != required_gates:
+        fail("Incomplete mandatory quality gates")
+
+    if any(value != "PASS" for value in gates.values()):
+        fail("Mandatory quality gate failed")
+
+    if quality.get("sca_policy") != {
+        "scanner_execution": "BLOCKING",
+        "vulnerability_findings": "REPORT_ONLY"
+    }:
+        fail("Invalid SCA enforcement policy")
+
+
 def main():
 
     parser = argparse.ArgumentParser()
@@ -356,19 +442,19 @@ def main():
 
     version = manifest.get("schema_version", 1)
 
-    if type(version) is not int or version not in (1, 2, 3):
+    if type(version) is not int or version not in (1, 2, 3, 4):
         fail("Unsupported manifest schema version")
 
-    if args.require_fullstack and version not in (2, 3):
+    if args.require_fullstack and version not in (2, 3, 4):
         fail("Full-stack release required")
 
-    if legacy_prefix and version == 3:
+    if legacy_prefix and version in (3, 4):
         fail("Schema 3 requires neutral release prefix")
 
-    if not legacy_prefix and version != 3:
+    if not legacy_prefix and version not in (3, 4):
         fail("Neutral release prefix requires schema 3")
 
-    if version == 3:
+    if version in (3, 4):
 
         if manifest.get("application") != "banking-app":
             fail("Invalid release application")
@@ -441,8 +527,11 @@ def main():
             frontend["size_bytes"]
         )
 
-    if version == 3:
+    if version in (3, 4):
         validate_release_evidence(release_dir, manifest)
+
+    if version == 4:
+        validate_quality_evidence(release_dir, manifest)
 
     # Phase 5: Preserve the existing stdout contract.
     # The deployment installer captures this value.

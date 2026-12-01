@@ -686,6 +686,11 @@ PUBLISH_WORKSPACE="$SANDBOX/publisher"
 
 mkdir -p "$PUBLISH_WORKSPACE/ci/deploy"
 cp "$ROOT/publish-release.sh" "$PUBLISH_WORKSPACE/ci/deploy/"
+
+mkdir -p "$PUBLISH_WORKSPACE/ci/deploy/certification"
+
+cp "$ROOT/certification/generate-quality-evidence.py" \
+    "$PUBLISH_WORKSPACE/ci/deploy/certification/"
 cp "$ROOT/generate-provenance.py" "$PUBLISH_WORKSPACE/ci/deploy/"
 cp -r "$ROOT/lib" "$PUBLISH_WORKSPACE/ci/deploy/"
 
@@ -784,7 +789,9 @@ done
 
     export GIT_COMMIT="$(git rev-parse HEAD)"
     export BUILD_NUMBER=7
-    export JOB_NAME=offline-schema3-regression
+    export JOB_NAME=banking-app-test-deploy
+    export SONAR_ANALYSIS_ENABLED=true
+    export BANKING_QUALITY_GATES_COMPLETED=true
     export AWS_REGION=us-east-1
     export ARTIFACT_BUCKET=eftabankingnvddatavdc
 
@@ -796,7 +803,7 @@ NEUTRAL_PREFIX="$(cat "$PUBLISH_WORKSPACE/.ci-release/release-prefix.txt")"
 NEUTRAL_COMMIT="$(basename "$(dirname "$NEUTRAL_PREFIX")")"
 
 # Verify all eight objects and manifest-last publication.
-[[ "$(wc -l < "$MOCK_ROOT/publication.log")" -eq 8 ]]
+[[ "$(wc -l < "$MOCK_ROOT/publication.log")" -eq 9 ]]
 
 [[ "$(tail -n 1 "$MOCK_ROOT/publication.log")" == \
     "$NEUTRAL_PREFIX/manifest.json" ]]
@@ -829,7 +836,9 @@ echo "TEST 18: Schema 3 duplicate publication rejected"
 
     export GIT_COMMIT="$(git rev-parse HEAD)"
     export BUILD_NUMBER=7
-    export JOB_NAME=offline-schema3-regression
+    export JOB_NAME=banking-app-test-deploy
+    export SONAR_ANALYSIS_ENABLED=true
+    export BANKING_QUALITY_GATES_COMPLETED=true
     export AWS_REGION=us-east-1
     export ARTIFACT_BUCKET=eftabankingnvddatavdc
 
@@ -838,7 +847,7 @@ echo "TEST 18: Schema 3 duplicate publication rejected"
     test ! -e .ci-release/release-prefix.txt
 )
 
-[[ "$(wc -l < "$MOCK_ROOT/publication.log")" -eq 8 ]]
+[[ "$(wc -l < "$MOCK_ROOT/publication.log")" -eq 9 ]]
 
 echo "PASS"
 
@@ -853,7 +862,9 @@ echo "TEST 19: Schema 3 unhealthy release triggers rollback"
 
     export GIT_COMMIT="$(git rev-parse HEAD)"
     export BUILD_NUMBER=8
-    export JOB_NAME=offline-schema3-regression
+    export JOB_NAME=banking-app-test-deploy
+    export SONAR_ANALYSIS_ENABLED=true
+    export BANKING_QUALITY_GATES_COMPLETED=true
     export AWS_REGION=us-east-1
     export ARTIFACT_BUCKET=eftabankingnvddatavdc
 

@@ -74,6 +74,11 @@ pipeline {
                     )    
                     env.SONAR_ANALYSIS_ENABLED = isMainCommit.toString()
                     env.TEST_DEPLOY_ENABLED = (isTestBranch && isMainCommit).toString()
+                    env.RELEASE_PUBLISH_ENABLED = (
+                        isTestBranch && isMainCommit &&
+                        env.JOB_NAME == 'banking-app-test-deploy'
+                    ).toString()
+                    env.BANKING_QUALITY_GATES_COMPLETED = 'false'
 
                     echo "Checked-out commit: ${headCommit}"
                     echo "origin/main commit: ${mainCommit}"
@@ -286,7 +291,12 @@ pipeline {
             }
             steps {
                 timeout(time: 10, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
+                    script {
+                        def gate = waitForQualityGate abortPipeline: true
+                        if (gate.status != 'OK') {
+                            error("SonarQube quality gate: ${gate.status}")
+                        }
+                    }
                 }
             }
         }
@@ -338,7 +348,12 @@ pipeline {
             }
             steps {
                 timeout(time: 10, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
+                    script {
+                        def gate = waitForQualityGate abortPipeline: true
+                        if (gate.status != 'OK') {
+                            error("SonarQube quality gate: ${gate.status}")
+                        }
+                    }
                 }
             }
         }
@@ -349,6 +364,15 @@ pipeline {
                 sh '''
                     set -eu
                     bash ci/deploy/tests/run-all.sh
+
+                    echo "=== Certification Regression Tests ==="
+
+                    find ci/deploy/certification/tests \
+                        -type f -name 'test-*.py' -print0 |
+                        xargs -0 -r -n 1 env \
+                        PYTHONDONTWRITEBYTECODE=1 python3
+
+                    echo "CERTIFICATION_REGRESSION_SUCCESS"
                 '''
             }
         }
@@ -401,7 +425,7 @@ pipeline {
         }
 
         // TEST deployment is permitted only after all preceding CI and SonarQube gates pass.
-        stage('Publish TEST Artifact') {
+        stage('Publish Immutable Release') {
             when {
                 expression {
                     env.TEST_DEPLOY_ENABLED == 'true' &&
@@ -413,7 +437,12 @@ pipeline {
                     set -eu
                     export GIT_COMMIT="$(git rev-parse HEAD)"
                     test -s application/funds-transfer-service/target/funds-transfer-service-1.0.2-SNAPSHOT.jar
-                    bash ci/deploy/publish-test-artifact.sh
+                    test "$RELEASE_PUBLISH_ENABLED" = true
+                     test "$SONAR_ANALYSIS_ENABLED" = true
+
+                     export BANKING_QUALITY_GATES_COMPLETED=true
+
+                     bash ci/deploy/publish-release.sh
                     test -s .ci-release/release-prefix.txt
                 '''
             }
@@ -430,7 +459,7 @@ pipeline {
                 timeout(time: 20, unit: 'MINUTES') {
                     sh '''
                         set -eu
-                        bash ci/deploy/deploy-test.sh "$(cat .ci-release/release-prefix.txt)"
+                        bash ci/deploy/deploy-release.sh test "$(cat .ci-release/release-prefix.txt)"
                     '''
                 }
             }

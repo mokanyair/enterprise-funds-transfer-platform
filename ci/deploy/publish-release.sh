@@ -54,7 +54,8 @@ PREFIX="jenkins-artifacts/banking-app/releases/${GIT_COMMIT}/build-${BUILD_NUMBE
 mkdir -p "$RELEASE_DIR"
 
 # Remove stale completion marker from any previous execution.
-rm -f -- "$RELEASE_DIR/release-prefix.txt"
+rm -f -- "$RELEASE_DIR/release-prefix.txt" \
+    "$RELEASE_DIR/quality-evidence.json"
 
 echo "PHASE 2: Package application artifacts"
 
@@ -103,7 +104,11 @@ echo "PHASE 4B: Generate build provenance"
 
 python3 ci/deploy/generate-provenance.py
 
-echo "PHASE 4C: Generate release manifest"
+echo "PHASE 4C: Generate Jenkins quality evidence"
+
+python3 ci/deploy/certification/generate-quality-evidence.py
+
+echo "PHASE 4D: Generate release manifest"
 
 python3 - "$GIT_COMMIT" "$BUILD_NUMBER" <<'PY'
 import datetime
@@ -133,7 +138,7 @@ backend_sha = sha256(backend)
 frontend_sha = sha256(frontend)
 
 manifest = {
-    "schema_version": 3,
+    "schema_version": 4,
     "commit": sys.argv[1],
     "build_number": sys.argv[2],
     "application": "banking-app",
@@ -180,6 +185,14 @@ for name in (
         "size_bytes": path.stat().st_size,
     }
 
+quality = release / "quality-evidence.json"
+
+manifest["quality_evidence"] = {
+    "filename": quality.name,
+    "sha256": sha256(quality),
+    "size_bytes": quality.stat().st_size
+}
+
 (release / "manifest.json").write_text(
     json.dumps(manifest, indent=2) + "\n"
 )
@@ -201,7 +214,8 @@ for name in \
     frontend.tar.gz.sha256 \
     sbom-backend.json \
     sbom-frontend.json \
-    provenance.json
+    provenance.json \
+    quality-evidence.json
 do
     aws s3api put-object \
         --region "$AWS_REGION" \

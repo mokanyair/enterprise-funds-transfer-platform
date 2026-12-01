@@ -8,7 +8,10 @@
             "Action": "s3:*",
             "Resource": [
                 "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
-                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*"
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/*"
             ],
             "Condition": {
                 "Bool": {
@@ -23,7 +26,10 @@
             "Action": "s3:PutObject",
             "Resource": [
                 "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
-                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*"
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/*"
             ],
             "Condition": {
                 "StringNotEquals": {
@@ -41,8 +47,60 @@
             ],
             "Resource": [
                 "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
-                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*"
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/*"
             ]
+        },
+        {
+            "Sid": "RestrictTestCertificationWriters",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/test/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/test/*"
+            ],
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": "arn:aws:iam::866317130608:role/BankingTestCertifierRole"
+                }
+            }
+        },
+        {
+            "Sid": "RestrictUatApprovalWriters",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/uat/*",
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": "arn:aws:iam::866317130608:role/BankingReleaseApproverRole"
+                }
+            }
+        },
+        {
+            "Sid": "DisableUatCertificationUntilProvisioned",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/uat/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/uat/*"
+            ]
+        },
+        {
+            "Sid": "RestrictNeutralReleaseWriters",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": "arn:aws:iam::866317130608:role/cicd-jenkins-agent-983be1d4d96088934ace48690b"
+                }
+            }
         }
     ]
 }

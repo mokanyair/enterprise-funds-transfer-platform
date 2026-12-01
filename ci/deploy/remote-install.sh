@@ -278,6 +278,23 @@ for name in "${ARTIFACTS[@]}"; do
         --only-show-errors
 done
 
+MANIFEST_VERSION="$(python3 - "$STAGING/manifest.json" <<'PYVERSION'
+import json
+import sys
+
+with open(sys.argv[1]) as stream:
+    print(json.load(stream).get("schema_version", 1))
+PYVERSION
+)"
+
+if [[ "$MANIFEST_VERSION" == "4" ]]; then
+    AWS_MAX_ATTEMPTS=2 timeout 25s aws s3 cp \
+        "s3://$BUCKET/$PREFIX/quality-evidence.json" \
+        "$STAGING/quality-evidence.json" \
+        --region "$REGION" \
+        --only-show-errors
+fi
+
 CANDIDATE_SHA="$(python3 "$VALIDATOR" "$STAGING" "$PREFIX" --require-fullstack)"
 
 if [[ -d "$RELEASE_DIR" ]]; then

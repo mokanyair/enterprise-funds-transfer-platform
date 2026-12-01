@@ -1,0 +1,13 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowDesignatedOperator",
+            "Effect": "Allow",
+            "Principal": {
+                "AWS": "arn:aws:iam::866317130608:user/david.ops"
+            },
+            "Action": "sts:AssumeRole"
+        }
+    ]
+}
