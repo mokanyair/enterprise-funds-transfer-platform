@@ -1,5 +1,6 @@
 import {
   afterEach,
+  beforeEach,
   describe,
   expect,
   it,
@@ -24,6 +25,10 @@ vi.mock("./runtime-config", () => ({
   loadRuntimeConfig,
 }));
 
+beforeEach(() => {
+  vi.resetModules();
+});
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetModules();
@@ -44,7 +49,7 @@ describe("Application environment", () => {
   it("uses development defaults", async () => {
     developmentMode();
 
-    vi.stubEnv("VITE_API_URL", "");
+    vi.stubEnv("VITE_API_URL", undefined);
     vi.stubEnv("VITE_AUTH_MODE", "dev");
     vi.stubEnv("VITE_USE_MOCKS", "false");
     vi.stubEnv("VITE_KEYCLOAK_URL", "");
