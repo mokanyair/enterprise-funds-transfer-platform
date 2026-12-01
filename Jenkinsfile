@@ -247,6 +247,19 @@ pipeline {
         // SONARQUBE — BACKEND ANALYSIS AND QUALITY GATE
         // ========================================================
 
+        stage('Generate and Validate Release SBOMs') {
+            steps {
+                sh '''
+                    set -eu
+
+                    bash ci/deploy/generate-sbom.sh
+
+                    test -s application/funds-transfer-service/target/sbom-backend.json
+                    test -s application/banking-ui/sbom-frontend.json
+                '''
+            }
+        }
+
         stage('SonarQube Backend Analysis') {
             when {
                 expression {
