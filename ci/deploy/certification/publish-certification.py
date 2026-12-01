@@ -182,6 +182,10 @@ def main():
                         choices=["test", "uat"], required=True)
     parser.add_argument("--prefix", required=True)
 
+    parser.add_argument(
+        "--publish", action="store_true"
+    )
+
     args = parser.parse_args()
 
     try:
@@ -205,7 +209,75 @@ def main():
                 print(f"PLANNED_UPLOAD: {key}")
 
             print("CERTIFICATION_PUBLICATION_PLAN_VALIDATED")
-            print("LIVE_PUBLICATION_DISABLED")
+            if not args.publish:
+                print("LIVE_PUBLICATION_DISABLED")
+                return 0
+
+            if args.environment != "test":
+                raise ValueError(
+                    "Live publication enabled only for TEST"
+                )
+
+            caller = json.loads(subprocess.check_output(
+                ["aws", "sts", "get-caller-identity",
+                 "--output", "json"],
+                text=True,
+                timeout=30
+            ))
+
+            if not caller["Arn"].startswith(
+                "arn:aws:sts::866317130608:"
+                "assumed-role/BankingTestCertifierRole/"
+            ):
+                raise ValueError(
+                    "Dedicated TEST certifier role required"
+                )
+
+            authoritative = Path(staging) / "authoritative.json"
+
+            subprocess.run(
+                ["aws", "s3api", "get-object",
+                 "--region", REGION,
+                 "--bucket", BUCKET,
+                 "--key", args.prefix + "/manifest.json",
+                 str(authoritative)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                timeout=60
+            )
+
+            if authoritative.read_bytes() != (
+                Path(staging) / "manifest.json"
+            ).read_bytes():
+                raise ValueError(
+                    "Authoritative S3 manifest mismatch"
+                )
+
+            publish(uploads, put_object)
+
+            # Verify every published object by reading it back.
+            for index, (path, key) in enumerate(uploads):
+                downloaded = (
+                    Path(staging) / f"readback-{index}.json"
+                )
+
+                subprocess.run(
+                    ["aws", "s3api", "get-object",
+                     "--region", REGION,
+                     "--bucket", BUCKET,
+                     "--key", key,
+                     str(downloaded)],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    timeout=60
+                )
+
+                if downloaded.read_bytes() != path.read_bytes():
+                    raise ValueError(
+                        "Published evidence checksum mismatch"
+                    )
+
+            print("CERTIFICATION_PUBLICATION_SUCCESS")
 
     except (ValueError, TypeError, KeyError, OSError) as exc:
 
