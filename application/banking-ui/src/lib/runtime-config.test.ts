@@ -197,3 +197,34 @@ describe("Runtime configuration loading", () => {
     await expect(loadRuntimeConfig()).rejects.toThrow();
   });
 });
+
+describe("Runtime configuration timeout", () => {
+  it("aborts an unresponsive configuration request", async () => {
+    vi.useFakeTimers();
+
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, options: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              options.signal?.addEventListener(
+                "abort",
+                () => reject(new Error("Request aborted")),
+                { once: true },
+              );
+            }),
+        ),
+      );
+
+      const assertion = expect(loadRuntimeConfig())
+        .rejects.toThrow("Request aborted");
+
+      await vi.advanceTimersByTimeAsync(10000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+});
