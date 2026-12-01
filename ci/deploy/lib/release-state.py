@@ -129,7 +129,7 @@ def frontend_metadata(manifest, directory):
                 "Legacy release cannot contain frontend metadata")
         return None
 
-    require(manifest.get("schema_version") == 2,
+    require(manifest.get("schema_version") in (2, 3, 4),
             "Unsupported manifest version")
 
     require(directory is not None,

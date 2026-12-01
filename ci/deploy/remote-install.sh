@@ -3,7 +3,7 @@ set -Eeuo pipefail
 umask 077
 
 # ============================================================
-# Banking APP TEST deployment
+# Banking APP environment-aware deployment
 #
 # Phase 1: Validate deployment inputs and acquire lock.
 # Phase 2: Download and validate the candidate release.
@@ -17,12 +17,27 @@ umask 077
 BUCKET="${1:?Artifact bucket required}"
 PREFIX="${2:?Release prefix required}"
 REGION="${3:?AWS region required}"
+ENVIRONMENT="${4:-test}"
+
+case "$ENVIRONMENT" in
+    test|uat) ;;
+    *) exit 2 ;;
+esac
 
 [[ "$BUCKET" == eftabankingnvddatavdc ]] || exit 2
 [[ "$REGION" == us-east-1 ]] || exit 2
 
-[[ "$PREFIX" =~ ^jenkins-artifacts/banking-app/test/releases/[a-f0-9]{40}/build-[0-9]+$ ]] ||
+[[ "$PREFIX" =~ ^jenkins-artifacts/banking-app/(test/)?releases/([a-f0-9]{40})/(build-[0-9]+)$ ]] ||
     exit 2
+
+LEGACY_PREFIX="${BASH_REMATCH[1]}"
+COMMIT="${BASH_REMATCH[2]}"
+BUILD="${BASH_REMATCH[3]}"
+
+if [[ -n "$LEGACY_PREFIX" && "$ENVIRONMENT" != test ]]; then
+    echo "Legacy release prohibited outside TEST" >&2
+    exit 2
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -41,8 +56,6 @@ FRONTEND_ROOT=/var/www/novabank
 FRONTEND_RELEASES="$FRONTEND_ROOT/releases"
 ACTIVE_FRONTEND="$FRONTEND_ROOT/current"
 
-COMMIT="$(cut -d/ -f5 <<< "$PREFIX")"
-BUILD="${PREFIX##*/}"
 RELEASE_DIR="$RELEASES_DIR/$COMMIT-$BUILD"
 FRONTEND_RELEASE="$FRONTEND_RELEASES/$COMMIT-$BUILD"
 
@@ -69,6 +82,8 @@ for command in aws python3 curl flock sha256sum timeout realpath nginx; do
         exit 1
     }
 done
+
+bash "$SCRIPT_DIR/lib/validate-target.sh" "$ENVIRONMENT"
 
 install -d -m 0700 "$STATE_DIR" "$BACKUP_DIR"
 install -d -m 0750 "$RELEASES_DIR"
@@ -226,6 +241,8 @@ if [[ -f "$PENDING" ]]; then
     fi
 fi
 
+bash "$SCRIPT_DIR/lib/validate-readiness.sh" "$ENVIRONMENT"
+
 # Phase 2: Stage downloads without overwriting existing releases.
 [[ -d "$FRONTEND_RELEASES" && ! -L "$FRONTEND_RELEASES" ]] || exit 1
 nginx_healthy || exit 1
@@ -237,13 +254,46 @@ log "PHASE 2: Download and validate candidate artifact"
 
 STAGING="$(mktemp -d "$RELEASES_DIR/.incoming.XXXXXXXX")"
 
-for name in manifest.json app.jar app.jar.sha256 frontend.tar.gz frontend.tar.gz.sha256; do
+ARTIFACTS=(
+    manifest.json
+    app.jar
+    app.jar.sha256
+    frontend.tar.gz
+    frontend.tar.gz.sha256
+)
+
+if [[ -z "$LEGACY_PREFIX" ]]; then
+    ARTIFACTS+=(
+        sbom-backend.json
+        sbom-frontend.json
+        provenance.json
+    )
+fi
+
+for name in "${ARTIFACTS[@]}"; do
     AWS_MAX_ATTEMPTS=2 timeout 25s aws s3 cp \
         "s3://$BUCKET/$PREFIX/$name" \
         "$STAGING/$name" \
         --region "$REGION" \
         --only-show-errors
 done
+
+MANIFEST_VERSION="$(python3 - "$STAGING/manifest.json" <<'PYVERSION'
+import json
+import sys
+
+with open(sys.argv[1]) as stream:
+    print(json.load(stream).get("schema_version", 1))
+PYVERSION
+)"
+
+if [[ "$MANIFEST_VERSION" == "4" ]]; then
+    AWS_MAX_ATTEMPTS=2 timeout 25s aws s3 cp \
+        "s3://$BUCKET/$PREFIX/quality-evidence.json" \
+        "$STAGING/quality-evidence.json" \
+        --region "$REGION" \
+        --only-show-errors
+fi
 
 CANDIDATE_SHA="$(python3 "$VALIDATOR" "$STAGING" "$PREFIX" --require-fullstack)"
 

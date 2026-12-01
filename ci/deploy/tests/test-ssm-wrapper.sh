@@ -19,6 +19,10 @@ mkdir -p "$TEST_DIR/bin" "$TEST_DIR/ci"
 
 cp -r "$ROOT" "$TEST_DIR/ci/deploy"
 
+mkdir -p "$TEST_DIR/ci/config"
+
+cp -r "$ROOT/../config/targets"     "$TEST_DIR/ci/config/targets"
+
 cd "$TEST_DIR"
 
 export MOCK_SSM_ROOT="$TEST_DIR"
@@ -43,7 +47,7 @@ case "$2" in
         if [[ "$*" == *"--query Status"* ]]; then
             echo "$MOCK_SSM_STATUS"
         else
-            printf '{"Status":"%s"}\n' "$MOCK_SSM_STATUS"
+            printf '{"Status":"%s","ResponseCode":%s}\n' "$MOCK_SSM_STATUS" "${MOCK_RESPONSE_CODE:-0}"
         fi
         ;;
 
@@ -172,6 +176,58 @@ then
     exit 1
 fi
 
+echo "PASS"
+
+
+echo "TEST 6: Reject nonzero SSM response code"
+
+export MOCK_SSM_STATUS=Success
+export MOCK_RESPONSE_CODE=1
+
+if bash ci/deploy/deploy-test.sh "$PREFIX" \
+    > "$TEST_DIR/result.log" 2>&1
+then
+    echo "FAIL: Nonzero response code accepted"
+    exit 1
+fi
+
+grep -q "Invalid SSM deployment result" "$TEST_DIR/result.log"
+unset MOCK_RESPONSE_CODE
+echo "PASS"
+
+echo "TEST 7: Reject conflicting deployment target"
+
+if TEST_INSTANCE_ID=i-00000000000000000 \
+    bash ci/deploy/deploy-test.sh "$PREFIX" \
+    > "$TEST_DIR/result.log" 2>&1
+then
+    echo "FAIL: Conflicting target accepted"
+    exit 1
+fi
+
+grep -q "Conflicting TEST_INSTANCE_ID" "$TEST_DIR/result.log"
+echo "PASS"
+
+echo "TEST 8: Reject disabled UAT deployment"
+
+NEUTRAL_PREFIX="${PREFIX/\/test\/releases/\/releases}"
+
+if bash ci/deploy/deploy-release.sh uat "$NEUTRAL_PREFIX" \
+    > "$TEST_DIR/result.log" 2>&1
+then
+    echo "FAIL: Disabled UAT accepted"
+    exit 1
+fi
+
+grep -q "Deployment target is disabled" "$TEST_DIR/result.log"
+echo "PASS"
+
+echo "TEST 9: Accept environment-neutral TEST deployment"
+
+bash ci/deploy/deploy-release.sh test "$NEUTRAL_PREFIX" \
+    > "$TEST_DIR/result.log" 2>&1
+
+grep -q TEST_DEPLOYMENT_SUCCESS "$TEST_DIR/result.log"
 echo "PASS"
 
 echo "ALL SSM WRAPPER REGRESSION TESTS PASSED"

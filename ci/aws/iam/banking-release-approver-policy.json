@@ -1,0 +1,39 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ReadReleaseAndCertification",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetObject",
+                "s3:GetObjectVersion"
+            ],
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/test/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/uat/*"
+            ]
+        },
+        {
+            "Sid": "PublishUatApproval",
+            "Effect": "Allow",
+            "Action": [
+                "s3:PutObject"
+            ],
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/uat/*"
+            ]
+        },
+        {
+            "Sid": "PreventUnauthorizedPublication",
+            "Effect": "Deny",
+            "Action": [
+                "s3:PutObject"
+            ],
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/*"
+            ]
+        }
+    ]
+}

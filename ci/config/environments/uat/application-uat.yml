@@ -1,0 +1,36 @@
+# External deployment configuration.
+# Database credentials and endpoints are injected separately.
+
+spring:
+  flyway:
+    enabled: false
+
+  kafka:
+    bootstrap-servers: ${FUNDS_KAFKA_BOOTSTRAP_SERVERS}
+
+server:
+  address: 127.0.0.1
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+funds:
+  outbox:
+    publisher-enabled: ${FUNDS_OUTBOX_PUBLISHER_ENABLED:false}
+    topic: ${FUNDS_OUTBOX_TOPIC:funds.transfer.events}
+
+  jobs:
+    enabled: false

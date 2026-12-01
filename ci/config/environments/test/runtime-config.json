@@ -1,0 +1,11 @@
+{
+  "environment": "test",
+  "apiUrl": "/api/v1",
+  "authMode": "keycloak",
+  "useMocks": false,
+  "keycloak": {
+    "url": "http://auth.eftbank.internal:8180",
+    "realm": "bank-test",
+    "clientId": "banking-web"
+  }
+}

@@ -1,0 +1,61 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowViewingBuckets",
+            "Effect": "Allow",
+            "Action": [
+                "s3:ListAllMyBuckets",
+                "s3:GetBucketLocation"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Sid": "AllowReadOnlyAccessToManagementLabBucket",
+            "Effect": "Allow",
+            "Action": [
+                "s3:ListBucket"
+            ],
+            "Resource": "arn:aws:s3:::iam-eval-mgt-866317130608"
+        },
+        {
+            "Sid": "AllowReadingObjectsFromManagementLabBucket",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetObject",
+                "s3:GetObjectVersion"
+            ],
+            "Resource": "arn:aws:s3:::iam-eval-mgt-866317130608/*"
+        },
+        {
+            "Sid": "AllowApprovedCrossAccountRoles",
+            "Effect": "Allow",
+            "Action": "sts:AssumeRole",
+            "Resource": [
+                "arn:aws:iam::084047255080:role/ProdReadOnlyRole",
+                "arn:aws:iam::084047255080:role/ProdS3OperatorRole",
+                "arn:aws:iam::921883587338:role/DRReadOnlyRole"
+            ]
+        },
+        {
+            "Sid": "AllowBasicSelfService",
+            "Effect": "Allow",
+            "Action": [
+                "iam:GetUser",
+                "iam:ListMFADevices",
+                "iam:CreateVirtualMFADevice",
+                "iam:EnableMFADevice",
+                "iam:ResyncMFADevice",
+                "iam:DeleteVirtualMFADevice",
+                "iam:ChangePassword"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Sid": "AllowBankingTestCertifierRole",
+            "Effect": "Allow",
+            "Action": "sts:AssumeRole",
+            "Resource": "arn:aws:iam::866317130608:role/BankingTestCertifierRole"
+        }
+    ]
+}

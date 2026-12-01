@@ -74,6 +74,11 @@ pipeline {
                     )    
                     env.SONAR_ANALYSIS_ENABLED = isMainCommit.toString()
                     env.TEST_DEPLOY_ENABLED = (isTestBranch && isMainCommit).toString()
+                    env.RELEASE_PUBLISH_ENABLED = (
+                        isTestBranch && isMainCommit &&
+                        env.JOB_NAME == 'banking-app-test-deploy'
+                    ).toString()
+                    env.BANKING_QUALITY_GATES_COMPLETED = 'false'
 
                     echo "Checked-out commit: ${headCommit}"
                     echo "origin/main commit: ${mainCommit}"
@@ -131,6 +136,23 @@ pipeline {
                 sh '''
                     set -eu
                     bash ci/security/run-scans.sh
+                '''
+            }
+        }
+
+        stage('Environment Configuration Validation') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "Validating environment configuration contracts"
+
+                    python3 ci/config/tests/test-environment-config.py
+
+                    bash -n ci/deploy/infrastructure/provision-nginx.sh
+                    bash -n ci/deploy/infrastructure/install-runtime-config.sh
+
+                    echo "ENVIRONMENT_CONFIGURATION_VALIDATION_SUCCESS"
                 '''
             }
         }
@@ -269,7 +291,12 @@ pipeline {
             }
             steps {
                 timeout(time: 10, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
+                    script {
+                        def gate = waitForQualityGate abortPipeline: true
+                        if (gate.status != 'OK') {
+                            error("SonarQube quality gate: ${gate.status}")
+                        }
+                    }
                 }
             }
         }
@@ -321,7 +348,12 @@ pipeline {
             }
             steps {
                 timeout(time: 10, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
+                    script {
+                        def gate = waitForQualityGate abortPipeline: true
+                        if (gate.status != 'OK') {
+                            error("SonarQube quality gate: ${gate.status}")
+                        }
+                    }
                 }
             }
         }
@@ -332,55 +364,51 @@ pipeline {
                 sh '''
                     set -eu
                     bash ci/deploy/tests/run-all.sh
+
+                    echo "=== Certification Regression Tests ==="
+
+                    find ci/deploy/certification/tests \
+                        -type f -name 'test-*.py' -print0 |
+                        xargs -0 -r -n 1 env \
+                        PYTHONDONTWRITEBYTECODE=1 python3
+
+                    echo "CERTIFICATION_REGRESSION_SUCCESS"
                 '''
             }
         }
 
         // Build the deployable NovaBank frontend using TEST configuration.
         // Execute only when the existing deployment gates permit TEST.
-        stage('Build TEST Frontend') {
-            when {
-                expression {
-                    env.TEST_DEPLOY_ENABLED == 'true' &&
-                    env.SONAR_ANALYSIS_ENABLED == 'true'
-                }
-            }
+        stage('Validate Release Frontend') {
             steps {
                 dir('application/banking-ui') {
                     sh '''
                         set -eu
 
-                        echo "=== Configure TEST Frontend ==="
-
-                        export VITE_API_URL=/api/v1
-                        export VITE_AUTH_MODE=keycloak
-                        export VITE_USE_MOCKS=false
-                        export VITE_KEYCLOAK_URL=http://auth.eftbank.internal:8180
-                        export VITE_KEYCLOAK_REALM=bank-test
-                        export VITE_KEYCLOAK_CLIENT_ID=banking-web
-
-                        echo "=== Build TEST Frontend ==="
-
-                        rm -rf -- dist
-
-                        npm run build:test-deploy
-
                         echo "=== Remove Development Artifacts ==="
 
                         rm -f -- dist/mockServiceWorker.js
-
                         find dist -type f -name '*.map' -delete
 
-                        echo "=== Validate Frontend Output ==="
+                        echo "=== Validate Neutral Frontend ==="
 
                         test -s dist/index.html
                         test -d dist/assets
 
-                        grep -rlF 'http://auth.eftbank.internal:8180' dist/assets
-                        grep -rlF 'bank-test' dist/assets
-                        grep -rlF 'banking-web' dist/assets
+                        test -n "$(find dist/assets -type f -name '*.js' -print -quit)"
 
-                        echo "TEST_FRONTEND_BUILD_SUCCESS"
+                        test ! -e dist/runtime-config.json
+                        test ! -e dist/mockServiceWorker.js
+
+                        for forbidden in                             'http://auth.eftbank.internal:8180'                             'bank-test'                             'bank-uat'                             'http://localhost:8080/api/v1'
+                        do
+                            if grep -rFl -- "$forbidden" dist; then
+                                echo "ERROR: Environment-specific configuration detected"
+                                exit 1
+                            fi
+                        done
+
+                        echo "NEUTRAL_FRONTEND_VALIDATION_SUCCESS"
                     '''
                 }
             }
@@ -397,7 +425,7 @@ pipeline {
         }
 
         // TEST deployment is permitted only after all preceding CI and SonarQube gates pass.
-        stage('Publish TEST Artifact') {
+        stage('Publish Immutable Release') {
             when {
                 expression {
                     env.TEST_DEPLOY_ENABLED == 'true' &&
@@ -409,7 +437,12 @@ pipeline {
                     set -eu
                     export GIT_COMMIT="$(git rev-parse HEAD)"
                     test -s application/funds-transfer-service/target/funds-transfer-service-1.0.2-SNAPSHOT.jar
-                    bash ci/deploy/publish-test-artifact.sh
+                    test "$RELEASE_PUBLISH_ENABLED" = true
+                     test "$SONAR_ANALYSIS_ENABLED" = true
+
+                     export BANKING_QUALITY_GATES_COMPLETED=true
+
+                     bash ci/deploy/publish-release.sh
                     test -s .ci-release/release-prefix.txt
                 '''
             }
@@ -426,7 +459,7 @@ pipeline {
                 timeout(time: 20, unit: 'MINUTES') {
                     sh '''
                         set -eu
-                        bash ci/deploy/deploy-test.sh "$(cat .ci-release/release-prefix.txt)"
+                        bash ci/deploy/deploy-release.sh test "$(cat .ci-release/release-prefix.txt)"
                     '''
                 }
             }

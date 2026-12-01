@@ -66,13 +66,13 @@ funds:
   risk:
     review-threshold: "10000.00"
   outbox:
-    publisher-enabled: false
-    topic: funds.transfer.events
+    publisher-enabled: ${FUNDS_OUTBOX_PUBLISHER_ENABLED:false}
+    topic: ${FUNDS_OUTBOX_TOPIC:funds.transfer.events}
     batch-size: 100
     max-attempts: 10
     poll-interval: 1s
   jobs:
-    enabled: true
+    enabled: ${FUNDS_JOBS_ENABLED:true}
     reconcile-interval: 30s
     purge-interval: 10m
     purge-batch: 500
