@@ -33,6 +33,18 @@ mkdir -p "$MOCK_APP/releases" "$MOCK_S3" "$MOCK_FRONTEND/releases"
 cp -r "$ROOT/lib" "$SANDBOX/scripts/"
 cp "$ROOT/remote-install.sh" "$SANDBOX/scripts/"
 
+# Isolated orchestration fixtures.
+# Live identity and readiness are validated separately.
+for validator in validate-target.sh validate-readiness.sh; do
+    cat > "$SANDBOX/scripts/lib/$validator" <<'MOCKVALIDATOR'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "${1:-}" == test ]] || exit 2
+echo "Mock deployment gate passed"
+MOCKVALIDATOR
+done
+
+
 export PATH="$SANDBOX/bin:$PATH"
 
 # Phase 1: Adapt only the isolated test copy.
@@ -49,6 +61,10 @@ path = directory / "remote-install.sh"
 text = path.read_text()
 
 replacements = [
+    (
+        'bash "$SCRIPT_DIR/lib/validate-target.sh" "$ENVIRONMENT"',
+        'bash "$SCRIPT_DIR/lib/validate-target.sh" "$ENVIRONMENT"'
+    ),
     ("FRONTEND_ROOT=/var/www/novabank", 'FRONTEND_ROOT="${MOCK_FRONTEND:?}"'),
     ("APP_DIR=/opt/funds-transfer",
      'APP_DIR="${MOCK_APP:?Test directory required}"'),
@@ -656,4 +672,231 @@ do
 done
 
 echo
+
+# ============================================================
+# Phase 15: Environment-neutral release lifecycle.
+# Exercise actual publication and deployment scripts.
+# All application artifacts and AWS operations are simulated.
+# ============================================================
+
+echo
+echo "TEST 17: Schema 3 publication and deployment"
+
+PUBLISH_WORKSPACE="$SANDBOX/publisher"
+
+mkdir -p "$PUBLISH_WORKSPACE/ci/deploy"
+cp "$ROOT/publish-release.sh" "$PUBLISH_WORKSPACE/ci/deploy/"
+cp "$ROOT/generate-provenance.py" "$PUBLISH_WORKSPACE/ci/deploy/"
+cp -r "$ROOT/lib" "$PUBLISH_WORKSPACE/ci/deploy/"
+
+# Extend the isolated AWS mock to support immutable publication.
+cat > "$SANDBOX/bin/aws" <<'MOCKAWS'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+if [[ "$1" == s3 && "$2" == cp ]]; then
+    key="${3#s3://eftabankingnvddatavdc/}"
+    cp -- "$MOCK_S3/$key" "$4"
+    exit 0
+fi
+
+[[ "$1" == s3api && "$2" == put-object ]] || exit 90
+shift 2
+
+key=""
+body=""
+bucket=""
+condition=""
+encryption=""
+region=""
+
+while (( $# > 0 )); do
+    case "$1" in
+        --key) key="$2" ;;
+        --body) body="$2" ;;
+        --bucket) bucket="$2" ;;
+        --if-none-match) condition="$2" ;;
+        --server-side-encryption) encryption="$2" ;;
+        --region) region="$2" ;;
+        *) exit 90 ;;
+    esac
+    shift 2
+done
+
+[[ "$bucket" == eftabankingnvddatavdc ]]
+[[ "$region" == us-east-1 ]]
+[[ "$condition" == "*" ]]
+[[ "$encryption" == AES256 ]]
+[[ -s "$body" ]]
+
+[[ "$key" =~ ^jenkins-artifacts/banking-app/releases/[a-f0-9]{40}/build-[0-9]+/[a-zA-Z0-9._-]+$ ]]
+
+destination="$MOCK_S3/$key"
+
+mkdir -p "$(dirname "$destination")"
+
+# Reject duplicate object publication.
+if [[ -e "$destination" ]]; then
+    echo "PreconditionFailed" >&2
+    exit 1
+fi
+
+cp -- "$body" "$destination"
+printf '%s\n' "$key" >> "$MOCK_ROOT/publication.log"
+MOCKAWS
+
+chmod 700 "$SANDBOX/bin/aws"
+
+# Mock version reporting only. No application builds.
+for tool in java mvn node npm; do
+    printf '#!/usr/bin/env bash\nprintf "%%s\\n" "fixture-toolchain"\n' \
+        > "$SANDBOX/bin/$tool"
+    chmod 700 "$SANDBOX/bin/$tool"
+done
+
+(
+    cd "$PUBLISH_WORKSPACE"
+
+    git init -q
+    git -c user.name="Regression Test" \
+        -c user.email="regression@example.invalid" \
+        commit --allow-empty -qm "Schema 3 regression fixture"
+
+    BACKEND="application/funds-transfer-service/target"
+    FRONTEND="application/banking-ui"
+
+    mkdir -p "$BACKEND" "$FRONTEND/dist/assets"
+
+    printf 'GOOD NEUTRAL RELEASE 7\n' \
+        > "$BACKEND/funds-transfer-service-1.0.2-SNAPSHOT.jar"
+
+    printf '<html>Neutral release 7</html>\n' \
+        > "$FRONTEND/dist/index.html"
+
+    printf 'console.log("release 7");\n' \
+        > "$FRONTEND/dist/assets/app.js"
+
+    printf '{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"components":[{"type":"library","name":"fixture","version":"1.0"}]}\n' \
+        > "$BACKEND/sbom-backend.json"
+
+    cp "$BACKEND/sbom-backend.json" \
+        "$FRONTEND/sbom-frontend.json"
+
+    export GIT_COMMIT="$(git rev-parse HEAD)"
+    export BUILD_NUMBER=7
+    export JOB_NAME=offline-schema3-regression
+    export AWS_REGION=us-east-1
+    export ARTIFACT_BUCKET=eftabankingnvddatavdc
+
+    bash ci/deploy/publish-release.sh
+)
+
+NEUTRAL_PREFIX="$(cat "$PUBLISH_WORKSPACE/.ci-release/release-prefix.txt")"
+
+NEUTRAL_COMMIT="$(basename "$(dirname "$NEUTRAL_PREFIX")")"
+
+# Verify all eight objects and manifest-last publication.
+[[ "$(wc -l < "$MOCK_ROOT/publication.log")" -eq 8 ]]
+
+[[ "$(tail -n 1 "$MOCK_ROOT/publication.log")" == \
+    "$NEUTRAL_PREFIX/manifest.json" ]]
+
+python3 "$ROOT/lib/validate-artifact.py" \
+    "$MOCK_S3/$NEUTRAL_PREFIX" \
+    "$NEUTRAL_PREFIX" \
+    --require-fullstack
+
+deploy "$NEUTRAL_PREFIX"
+
+check_current 7
+
+cmp "$MOCK_APP/app.jar" \
+    "$MOCK_S3/$NEUTRAL_PREFIX/app.jar"
+
+[[ "$(readlink "$MOCK_FRONTEND/current")" == \
+    "$MOCK_FRONTEND/releases/$NEUTRAL_COMMIT-build-7" ]]
+
+test ! -e "$STATE_DIR/pending-deployment.json"
+test ! -e "$MOCK_FRONTEND/maintenance"
+
+echo "PASS"
+
+echo
+echo "TEST 18: Schema 3 duplicate publication rejected"
+
+(
+    cd "$PUBLISH_WORKSPACE"
+
+    export GIT_COMMIT="$(git rev-parse HEAD)"
+    export BUILD_NUMBER=7
+    export JOB_NAME=offline-schema3-regression
+    export AWS_REGION=us-east-1
+    export ARTIFACT_BUCKET=eftabankingnvddatavdc
+
+    expect_exit 1 bash ci/deploy/publish-release.sh
+
+    test ! -e .ci-release/release-prefix.txt
+)
+
+[[ "$(wc -l < "$MOCK_ROOT/publication.log")" -eq 8 ]]
+
+echo "PASS"
+
+echo
+echo "TEST 19: Schema 3 unhealthy release triggers rollback"
+
+(
+    cd "$PUBLISH_WORKSPACE"
+
+    printf 'BAD NEUTRAL RELEASE 8\n' \
+        > application/funds-transfer-service/target/funds-transfer-service-1.0.2-SNAPSHOT.jar
+
+    export GIT_COMMIT="$(git rev-parse HEAD)"
+    export BUILD_NUMBER=8
+    export JOB_NAME=offline-schema3-regression
+    export AWS_REGION=us-east-1
+    export ARTIFACT_BUCKET=eftabankingnvddatavdc
+
+    bash ci/deploy/publish-release.sh
+)
+
+BAD_NEUTRAL_PREFIX="$(cat "$PUBLISH_WORKSPACE/.ci-release/release-prefix.txt")"
+
+expect_exit 1 deploy "$BAD_NEUTRAL_PREFIX"
+
+check_current 7
+
+cmp "$MOCK_APP/app.jar" \
+    "$MOCK_S3/$NEUTRAL_PREFIX/app.jar"
+
+[[ "$(readlink "$MOCK_FRONTEND/current")" == \
+    "$MOCK_FRONTEND/releases/$NEUTRAL_COMMIT-build-7" ]]
+
+test ! -e "$STATE_DIR/pending-deployment.json"
+test ! -e "$MOCK_FRONTEND/maintenance"
+
+echo "PASS"
+
+echo
+echo "TEST 20: Schema 3 provenance tampering rejected"
+
+printf 'TAMPERED\n' >> \
+    "$MOCK_S3/$BAD_NEUTRAL_PREFIX/provenance.json"
+
+: > "$MOCK_ROOT/restarts.log"
+
+expect_exit 1 deploy "$BAD_NEUTRAL_PREFIX"
+
+check_current 7
+
+cmp "$MOCK_APP/app.jar" \
+    "$MOCK_S3/$NEUTRAL_PREFIX/app.jar"
+
+test ! -s "$MOCK_ROOT/restarts.log"
+test ! -e "$STATE_DIR/pending-deployment.json"
+
+echo "PASS"
+
+echo "SCHEMA_3_LIFECYCLE_REGRESSION_SUCCESS"
+
 echo "ALL ORCHESTRATION REGRESSION TESTS PASSED"

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "environment": "test",
+  "deployment_enabled": true,
+  "region": "us-east-1",
+  "artifact_bucket": "eftabankingnvddatavdc",
+  "instance_id": "i-0ded4009e54c9c1cd",
+  "spring_profile": "test",
+  "keycloak_realm": "bank-test",
+  "allow_legacy_releases": true
+}

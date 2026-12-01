@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "environment": "uat",
+  "deployment_enabled": false,
+  "region": "us-east-1",
+  "artifact_bucket": "eftabankingnvddatavdc",
+  "instance_id": null,
+  "spring_profile": "uat",
+  "keycloak_realm": "bank-uat",
+  "allow_legacy_releases": false
+}

@@ -58,8 +58,16 @@ python3 "$ROOT/tests/test-frontend-security.py"
 
 echo
 echo "PHASE 4: Consolidated validation result"
-echo "ALL DEPLOYMENT REGRESSION SUITES PASSED"
+
 
 
 # Validate environment-neutral release manifests.
 python3 "$(dirname "${BASH_SOURCE[0]}")/test-neutral-release.py"
+
+
+echo
+echo "Running independent security gate tests"
+
+bash "$(dirname "${BASH_SOURCE[0]}")/test-security-gates.sh"
+
+echo "ALL DEPLOYMENT REGRESSION SUITES PASSED"
