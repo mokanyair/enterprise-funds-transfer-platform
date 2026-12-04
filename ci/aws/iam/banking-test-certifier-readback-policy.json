@@ -1,0 +1,14 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ReadBackTestEvidence",
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/test/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/test/*"
+            ]
+        }
+    ]
+}

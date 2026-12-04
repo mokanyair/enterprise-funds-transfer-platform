@@ -66,7 +66,11 @@ def get_json(url):
         require(response.status == 200, "Unexpected HTTP status")
 
         require(
-            response.headers.get_content_type() == "application/json",
+            response.headers.get_content_type() in {
+                "application/json",
+                "application/vnd.spring-boot.actuator.v2+json",
+                "application/vnd.spring-boot.actuator.v3+json"
+            },
             "Unexpected HTTP content type"
         )
 

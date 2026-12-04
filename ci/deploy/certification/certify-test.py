@@ -64,9 +64,9 @@ def main():
         prefix=args.prefix,
         token=token,
         source="TESTUSD004",
-        destination="TESTUSD002",
+        destination="TESTUSD005",
         allowed_accounts={
-            ("TESTUSD004", "TESTUSD002")
+            ("TESTUSD004", "TESTUSD005")
         },
         quality_verifier=quality.verify,
         evidence_writer=lambda identity, authoritative, reports:

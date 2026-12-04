@@ -1,0 +1,11 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ReadBuild10CertificationEvidence",
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/test/29b8ffa7ddc896b3dc9ee93dcaa0d945ddf20d7b/build-10/ffccc364-6774-4f1a-a346-4da038566170/*"
+        }
+    ]
+}

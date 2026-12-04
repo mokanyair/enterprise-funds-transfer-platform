@@ -1,0 +1,14 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowRemoteCLIAuthentication",
+            "Effect": "Allow",
+            "Action": [
+                "signin:AuthorizeOAuth2Access",
+                "signin:CreateOAuth2Token"
+            ],
+            "Resource": "arn:aws:signin:us-east-1:866317130608:oauth2/public-client/remote"
+        }
+    ]
+}
