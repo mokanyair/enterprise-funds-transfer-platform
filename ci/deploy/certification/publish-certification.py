@@ -3,9 +3,10 @@
 
 Python 3.9 compatible.
 
-The command-line interface supports validation only.
-Live publication requires a trusted certification workflow
+Validation is the default operation.
+Live TEST publication requires explicit authorization
 and a dedicated IAM execution identity.
+Partial publication can be resumed without overwriting objects.
 """
 
 import argparse
@@ -171,6 +172,144 @@ def publish(uploads, writer):
         writer(path, key)
 
 
+
+
+def list_published_objects(prefix):
+    """Discover objects within the exact certification prefix."""
+
+    result = subprocess.check_output(
+        [
+            "aws", "s3api", "list-objects-v2",
+            "--region", REGION,
+            "--bucket", BUCKET,
+            "--prefix", prefix + "/",
+            "--output", "json",
+            "--no-cli-pager"
+        ],
+        text=True,
+        timeout=120
+    )
+
+    response = json.loads(result)
+
+    return {
+        item["Key"]
+        for item in response.get("Contents", [])
+    }
+
+
+def verify_published_object(path, key, staging):
+    """Read back an object and require exact byte equality."""
+
+    with tempfile.TemporaryDirectory(
+        prefix="readback-", dir=str(staging)
+    ) as temporary:
+
+        downloaded = Path(temporary) / "object"
+
+        subprocess.run(
+            [
+                "aws", "s3api", "get-object",
+                "--region", REGION,
+                "--bucket", BUCKET,
+                "--key", key,
+                str(downloaded),
+                "--no-cli-pager"
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            timeout=60
+        )
+
+        if downloaded.stat().st_size != path.stat().st_size:
+            raise ValueError(
+                f"Published evidence size mismatch: {key}"
+            )
+
+        if downloaded.read_bytes() != path.read_bytes():
+            raise ValueError(
+                f"Published evidence content mismatch: {key}"
+            )
+
+
+def publish_resumable(
+    uploads,
+    staging,
+    writer=put_object,
+    inventory_reader=list_published_objects,
+    verifier=verify_published_object
+):
+    """Resume write-once publication without replacing objects.
+
+    Existing objects must match the validated staged evidence.
+    The certification record is published only after all
+    mandatory evidence objects have been verified.
+    """
+
+    if not uploads:
+        raise ValueError("Empty publication inventory")
+
+    expected = {key: path for path, key in uploads}
+
+    if len(expected) != len(uploads):
+        raise ValueError("Duplicate publication keys")
+
+    final_key = uploads[-1][1]
+
+    if not final_key.endswith("/certification.json"):
+        raise ValueError("Certification record must be last")
+
+    prefix = final_key.rsplit("/", 1)[0]
+
+    required = {
+        f"{prefix}/evidence/{check_id}.json"
+        for check_id in engine.validator.REQUIRED_CHECKS
+    }
+
+    required.add(final_key)
+
+    if set(expected) != required:
+        raise ValueError("Invalid publication inventory")
+
+    existing = inventory_reader(prefix)
+
+    if existing - required:
+        raise ValueError("Unexpected published objects")
+
+    if final_key in existing and existing != required:
+        raise ValueError(
+            "Published certification has incomplete evidence"
+        )
+
+    # Verify every existing object before writing anything.
+    for key in sorted(existing):
+        verifier(expected[key], key, staging)
+
+    # Upload only missing objects in the original order.
+    for path, key in uploads:
+
+        if key in existing:
+            print(f"SKIPPED_VERIFIED_OBJECT: {key}")
+            continue
+
+        # The writer retains the conditional write-once policy.
+        writer(path, key)
+
+        # Verify immediately before proceeding.
+        verifier(path, key, staging)
+
+        print(f"PUBLISHED_AND_VERIFIED: {key}")
+
+    if inventory_reader(prefix) != required:
+        raise ValueError("Final publication inventory mismatch")
+
+    # Verify all objects again before declaring success.
+    for path, key in uploads:
+        verifier(path, key, staging)
+
+    print(f"PUBLICATION_OBJECTS_VERIFIED: {len(required)}")
+
+
 def main():
 
     parser = argparse.ArgumentParser()
@@ -253,33 +392,11 @@ def main():
                     "Authoritative S3 manifest mismatch"
                 )
 
-            publish(uploads, put_object)
-
-            # Verify every published object by reading it back.
-            for index, (path, key) in enumerate(uploads):
-                downloaded = (
-                    Path(staging) / f"readback-{index}.json"
-                )
-
-                subprocess.run(
-                    ["aws", "s3api", "get-object",
-                     "--region", REGION,
-                     "--bucket", BUCKET,
-                     "--key", key,
-                     str(downloaded)],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    timeout=60
-                )
-
-                if downloaded.read_bytes() != path.read_bytes():
-                    raise ValueError(
-                        "Published evidence checksum mismatch"
-                    )
+            publish_resumable(uploads, Path(staging))
 
             print("CERTIFICATION_PUBLICATION_SUCCESS")
 
-    except (ValueError, TypeError, KeyError, OSError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError) as exc:
 
         print(
             f"CERTIFICATION_PUBLICATION_REJECTED: {exc}",
