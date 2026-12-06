@@ -1,0 +1,126 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "DenyInsecureReleaseTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:*",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/contracts/uat/*"
+            ],
+            "Condition": {
+                "Bool": {
+                    "aws:SecureTransport": "false"
+                }
+            }
+        },
+        {
+            "Sid": "RequireWriteOnceReleaseObjects",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/contracts/uat/*"
+            ],
+            "Condition": {
+                "StringNotEquals": {
+                    "s3:if-none-match": "*"
+                }
+            }
+        },
+        {
+            "Sid": "DenyReleaseObjectDeletion",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": [
+                "s3:DeleteObject",
+                "s3:DeleteObjectVersion"
+            ],
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/test/releases/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/contracts/uat/*"
+            ]
+        },
+        {
+            "Sid": "RestrictTestCertificationWriters",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/test/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/test/*"
+            ],
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": "arn:aws:iam::866317130608:role/BankingTestCertifierRole"
+                }
+            }
+        },
+        {
+            "Sid": "RestrictUatApprovalWriters",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/approvals/uat/*",
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": "arn:aws:iam::866317130608:role/BankingReleaseApproverRole"
+                }
+            }
+        },
+        {
+            "Sid": "RestrictUatCertificationWriters",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": [
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/uat/*",
+                "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/uat/*"
+            ],
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": "arn:aws:iam::866317130608:role/BankingUatCertifierRole"
+                }
+            }
+        },
+        {
+            "Sid": "RestrictNeutralReleaseWriters",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": "arn:aws:iam::866317130608:role/cicd-jenkins-agent-983be1d4d96088934ace48690b"
+                }
+            }
+        },
+        {
+            "Sid": "RestrictUatContractWriters",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/contracts/uat/*",
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": "arn:aws:iam::866317130608:role/cicd-jenkins-agent-983be1d4d96088934ace48690b"
+                }
+            }
+        }
+    ]
+}

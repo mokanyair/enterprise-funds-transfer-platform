@@ -12,10 +12,15 @@ python3 ci/deploy/promotion/promotion-control.py verify "${args[@]}"
 parameters=$(python3 -c 'import json,os; print(json.dumps({k:[os.environ[v]] for k,v in {"Commit":"RELEASE_COMMIT","Build":"RELEASE_BUILD_NUMBER","CertificationId":"CERTIFICATION_ID","Change":"CHANGE_REFERENCE"}.items()}))')
 # Switch to a role with only the restricted UAT document and target.
 credentials=$(aws sts assume-role --role-arn arn:aws:iam::866317130608:role/BankingUatExecutionRole --role-session-name "uat-${BUILD_NUMBER:-manual}" --query Credentials --output json)
-export AWS_ACCESS_KEY_ID=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["AccessKeyId"])' <<< "$credentials")
-export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["SecretAccessKey"])' <<< "$credentials")
-export AWS_SESSION_TOKEN=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["SessionToken"])' <<< "$credentials")
+# Do not expose credentials through shell tracing.
+set +x
+AWS_ACCESS_KEY_ID=$(python3 -c 'import json,sys; v=json.load(sys.stdin)["AccessKeyId"]; assert isinstance(v,str) and v; print(v)' <<< "$credentials")
+AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json,sys; v=json.load(sys.stdin)["SecretAccessKey"]; assert isinstance(v,str) and v; print(v)' <<< "$credentials")
+AWS_SESSION_TOKEN=$(python3 -c 'import json,sys; v=json.load(sys.stdin)["SessionToken"]; assert isinstance(v,str) and v; print(v)' <<< "$credentials")
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
 unset credentials
+caller=$(aws sts get-caller-identity --query Arn --output text)
+[[ "$caller" == arn:aws:sts::866317130608:assumed-role/BankingUatExecutionRole/* ]]
 id=$(aws ssm send-command --instance-ids i-0217f34a719d4595d --document-name BankingUatDeploy --document-version 1 --parameters "$parameters" --query Command.CommandId --output text)
 echo "SSM command: $id"
 for ((i=0;i<390;i++)); do
