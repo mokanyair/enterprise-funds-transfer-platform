@@ -24,4 +24,35 @@ edit('run-banking-checks.py', [('TESTUSD','UATUSD'),('TEST accounts','UAT accoun
 edit('transaction-journal.py', [('"environment": "test"','"environment": "uat"')])
 edit('check-infrastructure.py', [('Only TEST is currently enabled','Only UAT is currently enabled')])
 edit('publish-certification.py', [('Live publication enabled only for TEST','Live publication enabled only for UAT'),('Dedicated TEST certifier role required','Dedicated UAT certifier role required')])
+
+# Adapt Java certification helpers to the UAT environment.
+edit('helpers/OracleProbe.java', [
+    ('10.30.21.63', '10.30.21.131'),
+    ('Unexpected TEST database configuration',
+     'Unexpected UAT database configuration')
+])
+
+edit('helpers/KafkaProbe.java', [
+    ('Unexpected TEST Kafka endpoint',
+     'Unexpected UAT Kafka endpoint')
+])
+
+# Reject TEST-specific endpoint and identity leakage.
+for path in dst.rglob('*'):
+    if path.is_file() and path.suffix in (
+        '.py', '.java', '.sh', '.json', '.yaml', '.yml'
+    ):
+        content = path.read_text()
+        for forbidden in (
+            '10.30.21.63',
+            'bank-test',
+            'TESTUSD',
+            'BankingTestCertifierRole',
+            'localhost:5173'
+        ):
+            if forbidden in content:
+                raise ValueError(
+                    f'TEST configuration leakage: {path}: {forbidden}'
+                )
+
 print('UAT_CERTIFICATION_TREE_CREATED')
