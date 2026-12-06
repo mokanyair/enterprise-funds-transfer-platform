@@ -4,7 +4,7 @@
   "deployment_enabled": false,
   "region": "us-east-1",
   "artifact_bucket": "eftabankingnvddatavdc",
-  "instance_id": null,
+  "instance_id": "i-0217f34a719d4595d",
   "spring_profile": "uat",
   "keycloak_realm": "bank-uat",
   "allow_legacy_releases": false

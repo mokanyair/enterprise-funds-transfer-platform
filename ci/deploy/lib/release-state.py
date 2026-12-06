@@ -266,6 +266,15 @@ def main():
     init.add_argument("--jar", required=True)
     init.add_argument("--active-jar", required=True)
 
+    bootstrap = commands.add_parser("bootstrap-begin")
+    bootstrap.add_argument("--manifest", required=True)
+    bootstrap.add_argument("--jar", required=True)
+    bootstrap.add_argument("--frontend-dir", required=True)
+    bootstrap.add_argument("--active-jar", required=True)
+    bootstrap.add_argument("--active-frontend", required=True)
+
+    commands.add_parser("bootstrap-rollback")
+
     begin = commands.add_parser("begin")
     begin.add_argument("--manifest", required=True)
     begin.add_argument("--jar", required=True)
@@ -338,7 +347,73 @@ def main():
         print("BASELINE_INITIALIZED")
         return
 
-    state = load_json(state_path)
+    if args.command == "bootstrap-begin":
+        require(not state_path.exists(),
+                "Existing state prohibits bootstrap")
+        require(not pending_path.exists(),
+                "Pending deployment requires recovery")
+        require(not os.path.lexists(args.active_jar),
+                "Existing active JAR prohibits bootstrap")
+        require(not os.path.lexists(args.active_frontend),
+                "Existing frontend prohibits bootstrap")
+
+        candidate = release_from_manifest(
+            Path(args.manifest), Path(args.jar)
+        )
+        candidate["frontend"] = frontend_metadata(
+            load_json(Path(args.manifest)),
+            args.frontend_dir
+        )
+        require(candidate["frontend"] is not None,
+                "Full-stack bootstrap required")
+
+        candidate["status"] = "pending"
+
+        atomic_json(pending_path, {
+            "mode": "bootstrap",
+            "started_utc": utc_now(),
+            "candidate": candidate,
+            "previous": None,
+            "original_state": {
+                "schema_version": 2,
+                "current": None,
+                "previous": None,
+                "last_known_good": None
+            }
+        })
+
+        append_history(directory, "BOOTSTRAP_STARTED",
+                       candidate=candidate)
+        print("BOOTSTRAP_STARTED")
+        return
+
+    if args.command == "bootstrap-rollback":
+        pending = load_json(pending_path)
+        require(pending.get("mode") == "bootstrap",
+                "Not a bootstrap recovery journal")
+
+        if state_path.exists():
+            current = load_json(state_path)["current"]
+            candidate = pending["candidate"]
+            require(
+                current["commit"] == candidate["commit"]
+                and current["build_number"] ==
+                    candidate["build_number"],
+                "Unexpected committed release"
+            )
+            state_path.unlink()
+            sync_directory(directory)
+
+        append_history(directory, "BOOTSTRAP_ROLLBACK",
+                       candidate=pending["candidate"])
+
+        pending_path.unlink()
+        sync_directory(directory)
+        print("BOOTSTRAP_ROLLBACK_SUCCESS")
+        return
+
+    if args.command not in ("success", "failure"):
+        state = load_json(state_path)
 
     # Phase 2: Persist recovery information before installation.
     if args.command == "begin":

@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Create UAT-only certification tree from the reviewed repository checkout."""
+import shutil,sys
+from pathlib import Path
+root=Path(sys.argv[1]).resolve()
+src=root/'ci/deploy/certification'; dst=root/'ci/deploy/certification-uat'
+if dst.exists(): raise SystemExit('UAT certification tree already exists')
+shutil.copytree(src,dst,ignore=shutil.ignore_patterns('__pycache__','tests'))
+def edit(name,pairs):
+    p=dst/name; t=p.read_text()
+    for old,new in pairs:
+        if old not in t: raise ValueError(f'Missing expected source in {name}: {old}')
+        t=t.replace(old,new)
+    p.write_text(t)
+edit('run-certification.py', [('readiness_gate("test")','readiness_gate("uat")'),('check_frontend("test")','check_frontend("uat")')])
+edit('check-infrastructure.py', [('environment == "test"','environment == "uat"'),('validate-readiness.sh','validate-uat-readiness.sh')])
+edit('execute-probes.py', [('10.30.21.63','10.30.21.131'),('bank-test','bank-uat')])
+edit('write-certification.py', [('"test"','"uat"')])
+edit('certify-test.py', [('TESTUSD004','UATUSD001'),('TESTUSD005','UATUSD002'),('TEST customer','UAT customer'),('LIVE_TEST_CERTIFICATION_SUCCESS','LIVE_UAT_CERTIFICATION_SUCCESS')])
+(dst/'certify-test.py').rename(dst/'certify-uat.py')
+edit('publish-certification.py', [('args.environment != "test"','args.environment != "uat"'),('BankingTestCertifierRole','BankingUatCertifierRole')])
+print('UAT_CERTIFICATION_TREE_CREATED')

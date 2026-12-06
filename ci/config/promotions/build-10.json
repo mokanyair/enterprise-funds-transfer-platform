@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "application": "banking-app",
+  "source_environment": "test",
+  "target_environment": "uat",
+  "release_commit": "29b8ffa7ddc896b3dc9ee93dcaa0d945ddf20d7b",
+  "release_build_number": 10,
+  "artifact_bucket": "eftabankingnvddatavdc",
+  "manifest_sha256": "11b2ce88e233ea0ee789f48373079aaca716f6ef9e9701a14cbb20eb7f860c29",
+  "test_certification_id": "ffccc364-6774-4f1a-a346-4da038566170",
+  "test_certification_sha256": "249318ed1753c70036673a974143bc5f830775b589cd63dcd915df2d1c787529",
+  "mandatory_test_checks": 14,
+  "uat_instance_id": "i-0217f34a719d4595d",
+  "integrity_model": "sha256-iam-s3"
+}
