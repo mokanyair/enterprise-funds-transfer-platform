@@ -18,7 +18,7 @@ def require(ok, message):
         raise ValueError(message)
 
 def aws(*args):
-    return subprocess.check_output(['aws', *args, '--region', 'us-east-1', '--output', 'json'], text=True)
+    return subprocess.check_output(['aws', *args, '--region', 'us-east-1', '--output', 'json'], text=True, timeout=60)
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()

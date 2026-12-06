@@ -1,0 +1,38 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:GetObjectVersion"
+      ],
+      "Resource": [
+        "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/releases/*",
+        "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/uat/*",
+        "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/uat/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/certifications/uat/*",
+        "arn:aws:s3:::eftabankingnvddatavdc/jenkins-artifacts/banking-app/audit/uat/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::eftabankingnvddatavdc",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "jenkins-artifacts/banking-app/certifications/uat/*",
+            "jenkins-artifacts/banking-app/audit/uat/*"
+          ]
+        }
+      }
+    }
+  ]
+}

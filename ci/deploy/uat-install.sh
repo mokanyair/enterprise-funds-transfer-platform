@@ -18,7 +18,9 @@ BUCKET="${1:?Artifact bucket required}"
 PREFIX="${2:?Release prefix required}"
 REGION="${3:?AWS region required}"
 ENVIRONMENT=uat
-[[ -f /etc/banking/uat-deployment-enabled ]] || exit 2
+MARKER=/etc/banking/uat-deployment-enabled
+[[ "$EUID" == 0 && -f "$MARKER" && ! -L "$MARKER" ]] || exit 2
+[[ "$(stat -c '%u:%a' "$MARKER")" == 0:600 ]] || exit 2
 CERTIFICATION_ID="${4:?Certification ID required}"
 CHANGE="${5:?Change reference required}"
 
@@ -65,6 +67,7 @@ FRONTEND_RELEASE="$FRONTEND_RELEASES/$COMMIT-$BUILD"
 PENDING="$STATE_DIR/pending-deployment.json"
 
 STAGING=""
+AUTH_DIR=""
 ARMED=0
 BOOTSTRAP=0
 
@@ -259,6 +262,7 @@ on_exit() {
         rm -rf -- "$STAGING" || true
     fi
 
+    if [[ -n "$AUTH_DIR" ]]; then rm -rf -- "$AUTH_DIR"; fi
     exit "$rc"
 }
 
@@ -266,6 +270,18 @@ trap on_exit EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 trap 'exit 129' HUP
+
+# Verify independently approved contract before any activation.
+AUTH_DIR=$(mktemp -d)
+if ! python3 "$SCRIPT_DIR/promotion/promotion-control.py" verify \
+    --commit "$COMMIT" --build "${BUILD#build-}" \
+    --certification-id "$CERTIFICATION_ID" --change "$CHANGE" \
+    --output "$AUTH_DIR/contract.json"; then
+    rm -rf "$AUTH_DIR"; exit 1
+fi
+APPROVED_SHA=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest_sha256"])' "$AUTH_DIR/contract.json")
+rm -rf "$AUTH_DIR"
+AUTH_DIR=""
 
 # Recover an interrupted deployment before accepting a new one.
 # Deliberately fail this invocation after recovery so Jenkins
@@ -347,16 +363,6 @@ if [[ "$MANIFEST_VERSION" == "4" ]]; then
         --only-show-errors
 fi
 
-# Verify independently approved contract before any activation.
-AUTH_DIR=$(mktemp -d)
-if ! python3 "$SCRIPT_DIR/promotion/promotion-control.py" verify \
-    --commit "$COMMIT" --build "${BUILD#build-}" \
-    --certification-id "$CERTIFICATION_ID" --change "$CHANGE" \
-    --output "$AUTH_DIR/contract.json"; then
-    rm -rf "$AUTH_DIR"; exit 1
-fi
-APPROVED_SHA=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest_sha256"])' "$AUTH_DIR/contract.json")
-rm -rf "$AUTH_DIR"
 verify_checksum "$STAGING/manifest.json" "$APPROVED_SHA" || exit 1
 CANDIDATE_SHA="$(python3 "$VALIDATOR" "$STAGING" "$PREFIX" --require-fullstack)"
 
@@ -425,6 +431,7 @@ if (( BOOTSTRAP == 1 )); then
     activate_frontend "$FRONTEND_ROOT" "$FRONTEND_RELEASE"
     disable_maintenance "$FRONTEND_ROOT"
     verify_frontend_http "$FRONTEND_ROOT"
+    bash "$SCRIPT_DIR/lib/validate-uat-readiness.sh" uat 0
 
     systemctl enable funds-transfer.service nginx.service
 
@@ -516,6 +523,7 @@ verify_checksum "$ACTIVE_JAR" "$CANDIDATE_SHA"
 activate_frontend "$FRONTEND_ROOT" "$FRONTEND_RELEASE"
 disable_maintenance "$FRONTEND_ROOT"
 verify_frontend_http "$FRONTEND_ROOT"
+bash "$SCRIPT_DIR/lib/validate-uat-readiness.sh" uat 0
 state success --active-jar "$ACTIVE_JAR" \
     --active-frontend "$ACTIVE_FRONTEND"
 
