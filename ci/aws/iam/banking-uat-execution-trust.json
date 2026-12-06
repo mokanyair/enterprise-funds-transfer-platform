@@ -1,0 +1,12 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": "arn:aws:iam::866317130608:role/cicd-jenkins-agent-983be1d4d96088934ace48690b"
+      },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}

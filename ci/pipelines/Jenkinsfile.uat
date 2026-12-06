@@ -1,0 +1,24 @@
+pipeline {
+    agent none
+    options { disableConcurrentBuilds(); skipDefaultCheckout(); timeout(time: 90, unit: 'MINUTES') }
+    parameters {
+        string(name: 'RELEASE_COMMIT', defaultValue: '')
+        string(name: 'RELEASE_BUILD_NUMBER', defaultValue: '')
+        string(name: 'CERTIFICATION_ID', defaultValue: '')
+        string(name: 'CHANGE_REFERENCE', defaultValue: '')
+        choice(name: 'ACTION', choices: ['generate', 'deploy'])
+    }
+    stages {
+        stage('Promotion') {
+            agent { label 'ec2-linux' }
+            steps {
+                checkout scm
+                sh """#!/bin/bash
+set -Eeuo pipefail
+bash ci/deploy/promotion/jenkins-uat.sh
+"""
+            }
+            post { always { archiveArtifacts artifacts: 'uat-result.json,uat-contract.json', allowEmptyArchive: true } }
+        }
+    }
+}
