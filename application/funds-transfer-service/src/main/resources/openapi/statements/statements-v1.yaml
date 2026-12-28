@@ -1,0 +1,184 @@
+openapi: 3.0.3
+info:
+  title: Funds Transfer API - Statements
+  version: 1.4.0   # keep equal to the root spec (funds-transfer-v1.yaml)
+  description: |
+    Release 2. An account statement for a date range, built on demand from the
+    ledger (`LEDGER_ENTRIES`), the only record of money that actually moved.
+    **Status: DRAFT v1.4.0 (2026-10-19)** (`docs/release-2-statements-contract.md`).
+
+    A statement lists posted entries only: a transfer waiting for review, or one
+    that was rejected or cancelled, never moved money and is not on it (S1).
+    Every figure comes from one consistent database snapshot, and the server
+    checks that the running balance chains from the opening to the closing
+    balance before answering (S3). Depends on `common` and `identity`.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+
+paths:
+  /accounts/{accountId}/statement:
+    get:
+      operationId: getAccountStatement
+      tags: [statements]
+      summary: Statement for one account and date range
+      x-authorization: CUSTOMER who owns the account, or OPERATOR (audited). Otherwise 404.
+      description: |
+        `from` and `to` are calendar dates, both inclusive, in the bank's
+        statement time zone (returned as `timeZone`, S2). The period runs from
+        `periodStart` (start of `from`) to `periodEnd` (start of the day after
+        `to`, exclusive). Lines are in posting order, oldest first.
+
+        Validation (first failure wins)
+        1. Schema -> 400: both dates required, ISO `YYYY-MM-DD`.
+        2. `from` after `to`, `to` after today, or a range longer than 366 days -> 400.
+        3. Account not visible to the caller -> 404, identical to an unknown account.
+        4. More than 5,000 entries in the range -> 422 `STATEMENT_TOO_LARGE`;
+           ask for a shorter range (S5).
+
+        Frozen and closed accounts still have statements (S8).
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '../common/common-v1.yaml#/components/parameters/CorrelationId'
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2026-10-01"
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2026-10-31"
+      responses:
+        '200':
+          description: The statement.
+          headers:
+            X-Correlation-Id: { $ref: '../common/common-v1.yaml#/components/headers/CorrelationId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Statement' }
+              example:
+                accountId: ACC001
+                currency: USD
+                from: "2026-10-01"
+                to: "2026-10-31"
+                timeZone: UTC
+                periodStart: "2026-10-01T00:00:00.000Z"
+                periodEnd: "2026-11-01T00:00:00.000Z"
+                openingBalance: "1000.00"
+                closingBalance: "1225.00"
+                totalCredits: "250.00"
+                totalDebits: "25.00"
+                creditCount: 1
+                debitCount: 1
+                generatedAt: "2026-10-19T09:00:00.000Z"
+                lines:
+                  - postedAt: "2026-10-03T10:15:30.123Z"
+                    transferId: 01928f4e-7a1c-7d0e-9b53-6c8f2a1d7e90
+                    direction: CREDIT
+                    amount: "250.00"
+                    balanceAfter: "1250.00"
+                    counterpartyAccountId: ACC002
+                    reversalOf: null
+                  - postedAt: "2026-10-09T16:02:11.004Z"
+                    transferId: 01928f4e-7a1c-7d0e-9b53-6c8f2a1d7e91
+                    direction: DEBIT
+                    amount: "25.00"
+                    balanceAfter: "1225.00"
+                    counterpartyAccountId: ACC007
+                    reversalOf: null
+        '400': { $ref: '../common/common-v1.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../identity/identity-v1.yaml#/components/responses/Unauthorized' }
+        '404': { $ref: '../common/common-v1.yaml#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/TooLarge' }
+        '500': { $ref: '../common/common-v1.yaml#/components/responses/ServerError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: '../identity/identity-v1.yaml#/components/securitySchemes/bearerAuth'
+
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema: { $ref: '../common/common-v1.yaml#/components/schemas/AccountId' }
+
+  headers:
+    NoStore:
+      description: Always `no-store`. Keeps account activity out of shared and browser caches.
+      schema: { type: string, enum: [no-store] }
+
+  schemas:
+    StatementLine:
+      type: object
+      required: [postedAt, transferId, direction, amount, balanceAfter, counterpartyAccountId, reversalOf]
+      properties:
+        postedAt:              { type: string, format: date-time }
+        transferId:            { type: string, format: uuid }
+        direction:
+          type: string
+          enum: [CREDIT, DEBIT]
+          description: CREDIT adds to this account; DEBIT takes from it.
+        amount:                { $ref: '../common/common-v1.yaml#/components/schemas/Money' }
+        balanceAfter:          { $ref: '../common/common-v1.yaml#/components/schemas/Money' }
+        counterpartyAccountId:
+          type: string
+          description: |
+            The other account of the transfer, exactly as
+            `GET /accounts/{accountId}/transfers` already shows it. Clients mask
+            it for display.
+        reversalOf:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set when this entry reverses an earlier transfer.
+
+    Statement:
+      type: object
+      required: [accountId, currency, from, to, timeZone, periodStart, periodEnd, openingBalance, closingBalance,
+                 totalCredits, totalDebits, creditCount, debitCount, generatedAt, lines]
+      properties:
+        accountId:      { type: string }
+        currency:       { type: string, minLength: 3, maxLength: 3 }
+        from:           { type: string, format: date }
+        to:             { type: string, format: date }
+        timeZone:
+          type: string
+          description: IANA zone the dates are read in, for example `UTC` or `America/Chicago`.
+        periodStart:    { type: string, format: date-time }
+        periodEnd:
+          type: string
+          format: date-time
+          description: Exclusive.
+        openingBalance: { $ref: '../common/common-v1.yaml#/components/schemas/Money' }
+        closingBalance: { $ref: '../common/common-v1.yaml#/components/schemas/Money' }
+        totalCredits:   { $ref: '../common/common-v1.yaml#/components/schemas/Money' }
+        totalDebits:    { $ref: '../common/common-v1.yaml#/components/schemas/Money' }
+        creditCount:    { type: integer, minimum: 0 }
+        debitCount:     { type: integer, minimum: 0 }
+        generatedAt:    { type: string, format: date-time }
+        lines:
+          type: array
+          maxItems: 5000
+          items: { $ref: '#/components/schemas/StatementLine' }
+
+  responses:
+    TooLarge:
+      description: |
+        `STATEMENT_TOO_LARGE`: the range holds more than 5,000 entries. Ask for a
+        shorter range.
+      headers:
+        X-Correlation-Id: { $ref: '../common/common-v1.yaml#/components/headers/CorrelationId' }
+      content:
+        application/json:
+          schema: { $ref: '../common/common-v1.yaml#/components/schemas/Error' }
+          example:
+            code: STATEMENT_TOO_LARGE
+            message: The statement has too many entries. Choose a shorter date range.
+            correlationId: 4f1c2b7a-9d3e-4c55-8a10-0e6b1d2f7a93
+            timestamp: "2026-10-19T09:00:00.000Z"

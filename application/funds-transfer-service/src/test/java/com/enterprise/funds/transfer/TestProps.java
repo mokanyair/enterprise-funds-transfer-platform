@@ -16,6 +16,7 @@ public final class TestProps {
                 new FundsProperties.Risk(review, reject),
                 new FundsProperties.Outbox(false, "t", 100, 10, Duration.ofSeconds(1)),
                 new FundsProperties.Jobs(true, Duration.ofSeconds(30), Duration.ofMinutes(10), 500, false),
-                new FundsProperties.Cors(java.util.List.of()));
+                new FundsProperties.Cors(java.util.List.of()),
+                new FundsProperties.Statements(java.time.ZoneOffset.UTC, 366, 5000));
     }
 }

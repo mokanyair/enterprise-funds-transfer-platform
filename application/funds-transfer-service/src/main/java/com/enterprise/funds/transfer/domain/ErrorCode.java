@@ -19,6 +19,7 @@ public enum ErrorCode {
     AMOUNT_NOT_POSITIVE(422, "The amount must be greater than zero."),
     LIMIT_EXCEEDED(422, "The transfer exceeds a configured limit."),
     TRANSFER_REJECTED(422, "The transfer was rejected."),
+    STATEMENT_TOO_LARGE(422, "The statement has too many entries. Choose a shorter date range."),
     INTERNAL_ERROR(500, "An unexpected error occurred. Quote the correlation ID when contacting support.");
 
     private final int httpStatus;

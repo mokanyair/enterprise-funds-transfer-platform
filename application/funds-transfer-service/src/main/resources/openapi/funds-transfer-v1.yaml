@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Enterprise Funds Transfer API
-  version: 1.1.0
+  version: 1.4.0
   description: |
     V1 scope: internal, same-currency account-to-account transfers only.
     No external settlement, no FX.
@@ -12,8 +12,10 @@ info:
     Amendment A2 (v1.0.2): idempotency strengthened. New 409 code
     `IDEMPOTENCY_KEY_EXPIRED`; `Location` may accompany it; replayed error bodies
     carry the current `correlationId`. No existing behaviour was removed.
+    v1.4.0 (Release 2, draft): adds Statements and STATEMENT_TOO_LARGE.
+    See `docs/release-2-statements-contract.md`.
     Layout: this root file composes the domain specs `identity/`, `accounts/`,
-    `transfers/` (shared types in `common/`). Each is a valid OpenAPI document
+    `transfers/`, `statements/` (shared types in `common/`). Each is a valid OpenAPI document
     on its own; the domain files are the source of truth, this file only wires
     them together. `scripts/openapi.sh bundle` produces one flattened file.
     Companion document: `docs/milestone-1-contract.md` (authorization matrix,
@@ -67,6 +69,8 @@ tags:
     description: Transfer lifecycle. Spec `transfers/transfers-v1.yaml`.
   - name: accounts
     description: Account balance and history. Spec `accounts/accounts-v1.yaml`.
+  - name: statements
+    description: Account statements. Spec `statements/statements-v1.yaml`.
   - name: identity
     description: No endpoints in V1; defines authentication and roles. Spec `identity/identity-v1.yaml`.
 
@@ -81,6 +85,8 @@ paths:
     $ref: 'accounts/accounts-v1.yaml#/paths/~1accounts~1{accountId}~1balance'
   /accounts/{accountId}/transfers:
     $ref: 'accounts/accounts-v1.yaml#/paths/~1accounts~1{accountId}~1transfers'
+  /accounts/{accountId}/statement:
+    $ref: 'statements/statements-v1.yaml#/paths/~1accounts~1{accountId}~1statement'
 
 components:
   securitySchemes:

@@ -212,7 +212,7 @@ Table CHECKs: `SOURCE_ACCOUNT_ID <> DESTINATION_ACCOUNT_ID`; `REVERSAL_OF IS NUL
 | AMOUNT | NUMBER(19,4) | NN | CHECK > 0 |
 | ENTRY_POSITION | NUMBER(3) | NN | CHECK >= 1. `UNIQUE(TRANSFER_ID, ENTRY_POSITION)` |
 | BALANCE_AFTER | NUMBER(19,4) | NN | Ledger balance of `ACCOUNT_ID` after this entry. Lets reconciliation replay balances |
-| POSTED_AT | TIMESTAMP WITH TIME ZONE | NN | |
+| POSTED_AT | TIMESTAMP WITH TIME ZONE | NN | Database `SYSTIMESTAMP` under the posting locks for new entries (section 12) |
 
 ### IDEMPOTENCY_RECORDS
 | Column | Type | Null | Notes |
@@ -532,3 +532,20 @@ UPDATE IDEMPOTENCY_RECORDS
 
 ### Tests required in Milestone 3
 Replay inside the window; `KEY_EXPIRED` after it with the same and with a different payload; body purge then retry; concurrent identical requests (one posts, the rest `IN_PROGRESS`); crash after T0 then retry; takeover race (two retries, one winner); **zombie original**: slow attempt is taken over and must roll back without posting; completion `UPDATE` with a stale `ATTEMPT` matches nothing; trigger rejects each forbidden change to a completed row and allows the body purge; `CK_IDEMP_*` violations; reconciler closes stale rows and flags each anomaly; a stored `422` replays with a fresh `correlationId`; expired key never creates a second ledger entry (assert ledger and balance unchanged).
+
+## 12. Statements (Release 2, no migration)
+
+The statement contract (`docs/release-2-statements-contract.md`, S1-S8) uses
+`LEDGER_ENTRIES` and the existing `IX_LEDGER_ACCOUNT (ACCOUNT_ID, POSTED_AT)`.
+No table, column, index or grant is added by this change.
+
+New postings stamp `POSTED_AT` in the database while balance rows are locked, rather than
+using an application timestamp captured before waiting for locks. Statements read in
+`POSTED_AT, ENTRY_ID` order and verify that each entry continues the balance chain.
+Old rows may not follow this order; an inconsistent chain returns 500 rather
+than an incorrect statement. Do not rewrite existing ledger entries.
+
+Opening balance is the last ledger balance before the period; without an earlier entry,
+use the balance immediately before the first entry at or after the start, or the current
+ledger balance when there are no such entries. Verify these rules and the index plan
+with the new Oracle integration tests in CI.

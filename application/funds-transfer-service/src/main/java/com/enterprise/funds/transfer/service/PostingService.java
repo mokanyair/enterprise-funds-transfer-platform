@@ -77,7 +77,7 @@ public class PostingService {
         BigDecimal destinationAfter = locked.destination().ledger().add(amount);
         accounts.updateBalance(source.id(), sourceAfter, locked.source().version(), now);
         accounts.updateBalance(destination.id(), destinationAfter, locked.destination().version(), now);
-        ledger.insert(Ids.newId(), transferId, source.id(), "DEBIT", amount, 1, sourceAfter, now);
-        ledger.insert(Ids.newId(), transferId, destination.id(), "CREDIT", amount, 2, destinationAfter, now);
+        ledger.insert(Ids.newId(), transferId, source.id(), "DEBIT", amount, 1, sourceAfter);
+        ledger.insert(Ids.newId(), transferId, destination.id(), "CREDIT", amount, 2, destinationAfter);
     }
 }

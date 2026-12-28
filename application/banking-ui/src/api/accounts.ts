@@ -1,5 +1,5 @@
 import { http } from "./http";
-import type { AccountList, Balance, TransferPage, TransferStatus } from "./types";
+import type { AccountList, Balance, Statement, TransferPage, TransferStatus } from "./types";
 
 export const accountsApi = {
   async list(): Promise<AccountList> {
@@ -18,6 +18,14 @@ export const accountsApi = {
   ): Promise<TransferPage> {
     const { data } = await http.get<TransferPage>(`/accounts/${encodeURIComponent(accountId)}/transfers`, {
       params,
+    });
+    return data;
+  },
+
+  /** `from`/`to` are inclusive YYYY-MM-DD dates, read in the bank's statement time zone (S2). */
+  async statement(accountId: string, from: string, to: string): Promise<Statement> {
+    const { data } = await http.get<Statement>(`/accounts/${encodeURIComponent(accountId)}/statement`, {
+      params: { from, to },
     });
     return data;
   },
