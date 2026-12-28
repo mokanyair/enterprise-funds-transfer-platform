@@ -33,7 +33,7 @@ export function StatementsPage() {
   const statement = useStatement(valid);
   const selectedAccount = accountId || accounts[0]?.accountId || "";
 
-  function view(next: { from: string; to: string } = { from, to }) {
+  function view(next: { from: string; to: string }) {
     const problem = !selectedAccount ? "Choose an account." : periodError(next, today);
     setError(problem);
     if (problem) return;
@@ -60,7 +60,7 @@ export function StatementsPage() {
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          view();
+          view({ from, to });
         }}
       >
         <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap", alignItems: "flex-end" }}>
