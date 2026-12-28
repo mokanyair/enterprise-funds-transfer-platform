@@ -16,18 +16,24 @@ public class LedgerRepository {
         this.jdbc = jdbc;
     }
 
+    /**
+     * POSTED_AT is the database's SYSTIMESTAMP, taken here, after the caller holds the balance-row locks. Postings
+     * to one account are serialised by that lock, so POSTED_AT order is the balance chain order on every app
+     * instance, which statements rely on (docs/release-2-statements-contract.md, S3). An application timestamp
+     * taken before the locks could be earlier than a posting that overtook it while this one waited.
+     */
     public void insert(UUID entryId, UUID transferId, UUID accountId, String side, BigDecimal amount,
-                       int position, BigDecimal balanceAfter, OffsetDateTime postedAt) {
+                       int position, BigDecimal balanceAfter) {
         var p = JdbcSupport.params();
         JdbcSupport.id(p, "id", entryId);
         JdbcSupport.id(p, "transfer", transferId);
         JdbcSupport.id(p, "account", accountId);
         p.addValue("side", side).addValue("amount", amount).addValue("pos", position)
-                .addValue("after", balanceAfter).addValue("at", postedAt);
+                .addValue("after", balanceAfter);
         jdbc.update("""
                 INSERT INTO LEDGER_ENTRIES (ENTRY_ID, TRANSFER_ID, ACCOUNT_ID, SIDE, AMOUNT, ENTRY_POSITION,
                                             BALANCE_AFTER, POSTED_AT)
-                VALUES (:id, :transfer, :account, :side, :amount, :pos, :after, :at)
+                VALUES (:id, :transfer, :account, :side, :amount, :pos, :after, SYSTIMESTAMP)
                 """, p);
     }
 

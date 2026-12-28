@@ -113,6 +113,78 @@ export const handlers = [
     );
   }),
 
+  // ---- Release 2: statements. Same rules as StatementService (docs/release-2-statements-contract.md). The mock has no
+  // ledger: a COMPLETED transfer is "posted" at its updatedAt, and balances are walked back from the current one.
+
+  http.get(`${base}/accounts/:accountId/statement`, ({ request, params }) => {
+    const correlationId = correlationIdFrom(request);
+    const subject = subjectFrom(request);
+    if (!subject) return fail(401, "UNAUTHENTICATED", "Authentication is required.", correlationId);
+    const url = new URL(request.url);
+    const from = url.searchParams.get("from") ?? "";
+    const to = url.searchParams.get("to") ?? "";
+    const date = /^\d{4}-\d{2}-\d{2}$/;
+    const today = new Date().toISOString().slice(0, 10); // statement time zone: UTC, the backend default
+    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+    if (!date.test(from) || !date.test(to) || Number.isNaN(days) || from > to || to > today || days > 366) {
+      return fail(400, "INVALID_REQUEST", "The request is invalid.", correlationId);
+    }
+    const account = findAccount(String(params.accountId));
+    if (!account || account.customerSubject !== subject) {
+      return fail(404, "NOT_FOUND", "The requested resource was not found.", correlationId);
+    }
+    const start = `${from}T00:00:00.000Z`;
+    const end = new Date(Date.parse(`${to}T00:00:00.000Z`) + 86_400_000).toISOString();
+    const signed = (t: Transfer) => (t.destinationAccountId === account.accountId ? Number(t.amount) : -Number(t.amount));
+    const posted = transfersForAccount(account.accountId, "COMPLETED")
+      .slice()
+      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+    const inPeriod = posted.filter((t) => t.updatedAt >= start && t.updatedAt < end);
+    if (inPeriod.length > 5000) {
+      return fail(422, "STATEMENT_TOO_LARGE", "The statement has too many entries. Choose a shorter date range.", correlationId);
+    }
+    const afterStart = posted.filter((t) => t.updatedAt >= start).reduce((sum, t) => sum + signed(t), 0);
+    let running = account.ledgerBalance - afterStart;
+    const opening = running;
+    let credits = 0;
+    let debits = 0;
+    const lines = inPeriod.map((t) => {
+      const credit = signed(t) > 0;
+      running += signed(t);
+      if (credit) credits += Number(t.amount);
+      else debits += Number(t.amount);
+      return {
+        postedAt: t.updatedAt,
+        transferId: t.transferId,
+        direction: credit ? "CREDIT" : "DEBIT",
+        amount: Number(t.amount).toFixed(2),
+        balanceAfter: running.toFixed(2),
+        counterpartyAccountId: credit ? t.sourceAccountId : t.destinationAccountId,
+        reversalOf: null,
+      };
+    });
+    return HttpResponse.json(
+      {
+        accountId: account.accountId,
+        currency: account.currency,
+        from,
+        to,
+        timeZone: "UTC",
+        periodStart: start,
+        periodEnd: end,
+        openingBalance: opening.toFixed(2),
+        closingBalance: running.toFixed(2),
+        totalCredits: credits.toFixed(2),
+        totalDebits: debits.toFixed(2),
+        creditCount: lines.filter((l) => l.direction === "CREDIT").length,
+        debitCount: lines.filter((l) => l.direction === "DEBIT").length,
+        generatedAt: new Date().toISOString(),
+        lines,
+      },
+      { headers: { "X-Correlation-Id": correlationId, "Cache-Control": "no-store" } },
+    );
+  }),
+
   http.post(`${base}/transfers`, async ({ request }) => {
     const correlationId = correlationIdFrom(request);
     const subject = subjectFrom(request);

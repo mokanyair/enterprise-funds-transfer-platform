@@ -7,6 +7,8 @@ const NAV_ITEMS = [
   { to: "/accounts", label: "Accounts", icon: "▤" },
   { to: "/transfers/new", label: "Transfer", icon: "⇄" },
   { to: "/transactions", label: "Transactions", icon: "≡" },
+  // Desktop sidebar only; mobile users open statements from an account.
+  { to: "/statements", label: "Statements", icon: "▦", desktopOnly: true },
 ];
 
 function navClassName({ isActive }: { isActive: boolean }) {
@@ -58,7 +60,7 @@ export function AppShell() {
       </main>
 
       <nav className="app-shell__bottomnav" aria-label="Primary navigation">
-        {NAV_ITEMS.map((item) => (
+        {NAV_ITEMS.filter((item) => !item.desktopOnly).map((item) => (
           <NavLink key={item.to} to={item.to} className={bottomNavClassName}>
             <span aria-hidden="true">{item.icon}</span>
             {item.label}

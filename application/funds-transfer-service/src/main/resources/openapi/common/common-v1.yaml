@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Funds Transfer API - Common
-  version: 1.1.0   # keep equal to the root spec (funds-transfer-v1.yaml)
+  version: 1.4.0   # keep equal to the root spec (funds-transfer-v1.yaml)
   description: |
     Shared building blocks used by every domain spec: money and account-ID
     types, the error model and closed `ErrorCode` set, the correlation-ID
@@ -55,7 +55,7 @@ components:
         409 IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, IDEMPOTENCY_KEY_EXPIRED,
             TRANSFER_NOT_CANCELLABLE |
         422 INSUFFICIENT_FUNDS, ACCOUNT_INACTIVE, CURRENCY_MISMATCH, SAME_ACCOUNT,
-            AMOUNT_NOT_POSITIVE, LIMIT_EXCEEDED, TRANSFER_REJECTED |
+            AMOUNT_NOT_POSITIVE, LIMIT_EXCEEDED, TRANSFER_REJECTED, STATEMENT_TOO_LARGE |
         500 INTERNAL_ERROR
       enum:
         - INVALID_REQUEST
@@ -73,6 +73,7 @@ components:
         - AMOUNT_NOT_POSITIVE
         - LIMIT_EXCEEDED
         - TRANSFER_REJECTED
+        - STATEMENT_TOO_LARGE
         - INTERNAL_ERROR
 
     Error:

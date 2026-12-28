@@ -48,13 +48,17 @@ export function AccountDetailPage() {
         </div>
       </div>
 
-      {account?.status === "ACTIVE" && (
-        <div className="row">
+      <div className="row" style={{ gap: "var(--space-1)", flexWrap: "wrap" }}>
+        {account?.status === "ACTIVE" && (
           <Link to={`/transfers/new?from=${encodeURIComponent(accountId ?? "")}`} className="btn btn--primary">
             Transfer from this account
           </Link>
-        </div>
-      )}
+        )}
+        {/* Frozen and closed accounts still have statements (S8). */}
+        <Link to={`/statements?account=${encodeURIComponent(accountId ?? "")}`} className="btn btn--secondary">
+          Statements
+        </Link>
+      </div>
       {account && account.status !== "ACTIVE" && (
         <div className="alert alert--warning" role="status">
           This account is {account.status === "FROZEN" ? "frozen" : "closed"}, so it can't send transfers.

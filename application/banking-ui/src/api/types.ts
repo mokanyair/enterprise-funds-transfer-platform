@@ -77,6 +77,36 @@ export interface CreateTransferRequest {
   reference?: string;
 }
 
+// ---- Release 2: statements (openapi/statements/statements-v1.yaml)
+
+export interface StatementLine {
+  postedAt: string;
+  transferId: string;
+  direction: "CREDIT" | "DEBIT";
+  amount: string;
+  balanceAfter: string;
+  counterpartyAccountId: string;
+  reversalOf: string | null;
+}
+
+export interface Statement {
+  accountId: string;
+  currency: string;
+  from: string;
+  to: string;
+  timeZone: string;
+  periodStart: string;
+  periodEnd: string;
+  openingBalance: string;
+  closingBalance: string;
+  totalCredits: string;
+  totalDebits: string;
+  creditCount: number;
+  debitCount: number;
+  generatedAt: string;
+  lines: StatementLine[];
+}
+
 export type ApiErrorCode =
   | "INVALID_REQUEST"
   | "UNAUTHENTICATED"
@@ -93,6 +123,7 @@ export type ApiErrorCode =
   | "AMOUNT_NOT_POSITIVE"
   | "LIMIT_EXCEEDED"
   | "TRANSFER_REJECTED"
+  | "STATEMENT_TOO_LARGE"
   | "INTERNAL_ERROR";
 
 export interface ApiErrorBody {

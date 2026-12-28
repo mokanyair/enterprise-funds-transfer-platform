@@ -48,7 +48,12 @@ lease, tombstone retention, risk thresholds, outbox publisher, background jobs. 
 | `POST /api/v1/transfers` (needs `Idempotency-Key`) | `openapi/transfers/transfers-v1.yaml` |
 | `GET /api/v1/transfers/{id}`, `POST /api/v1/transfers/{id}/cancel` | same |
 | `GET /api/v1/accounts/{id}/balance`, `GET /api/v1/accounts/{id}/transfers` | `openapi/accounts/accounts-v1.yaml` |
+| `GET /api/v1/accounts/{id}/statement?from&to` (Release 2, draft S1-S8) | `openapi/statements/statements-v1.yaml` |
 | `GET /actuator/health` | no token needed |
+
+Statements use the current Oracle ledger (no new migration). Defaults: UTC, 366 days, 5,000 lines.
+The recovered Statements tests require fresh Jenkins verification against the integrated source;
+historical test counts are not evidence for this revision.
 
 ## How it fits together
 
@@ -56,7 +61,7 @@ lease, tombstone retention, risk thresholds, outbox publisher, background jobs. 
 web/        controllers, error body, correlation-id filter          thin: no business rules
 security/   verified token subject -> APP_USERS -> Actor             identity is never client-supplied
 service/    TransferService (create/get/cancel), IdempotencyService, PostingService (the only place money moves),
-            LimitEvaluator, AccountService, ReviewService
+            LimitEvaluator, AccountService, ReviewService, StatementService
 persistence/ plain JDBC repositories (RAW(16) ids, UUIDv7)
 jobs/       idempotency reconciler + body purge, outbox publisher (Kafka, off by default)
 domain/     state machine, error codes, currency policy

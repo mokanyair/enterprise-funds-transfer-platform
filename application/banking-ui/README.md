@@ -98,7 +98,9 @@ The design guide describes a broader API surface than what's implemented. The re
 - `POST /transfers` (`Idempotency-Key` header), `GET /transfers/{id}`,
   `POST /transfers/{id}/cancel`.
 
-There is no beneficiaries, payments, cards, or statements endpoint, so those modules from the
+- `GET /accounts/{accountId}/statement?from=YYYY-MM-DD&to=YYYY-MM-DD` — posted entries and balances for an inclusive date range.
+
+There is no beneficiaries, notifications, payments or cards endpoint, so those modules from the
 guide are intentionally not built — the guide itself says not to expose dead menu items for
 services that don't exist yet. There's also no cross-account "all transactions" feed; the
 Transactions screen picks an account first, then shows that account's filtered history.
@@ -149,6 +151,14 @@ Keycloak. Two mappings to note:
 
 Transaction filtering is status-only because that's the only filter
 `GET /accounts/{id}/transfers` accepts.
+
+## Statements (Release 2)
+
+- Open Statements from the desktop navigation or an account detail page (including frozen and closed accounts).
+- Choose inclusive dates (maximum 366 days); the chosen account and period stay in the URL.
+- The service supplies opening and closing balances, totals, and ordered ledger entries.
+- CSV download masks counterparties and neutralizes spreadsheet formulas; printing hides navigation and controls.
+- MSW provides mock statements for development only. See `docs/release-2-statements-contract.md` for the draft contract and release verification requirements.
 
 ## Deferred to later phases
 
